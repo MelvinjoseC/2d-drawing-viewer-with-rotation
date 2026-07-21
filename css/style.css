@@ -38,7 +38,7 @@ body, html {
 
 .app-container {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: 320px 1fr;
   width: 100vw;
   height: 100vh;
   position: relative;
@@ -334,4 +334,176 @@ body, html {
   min-width: 90px;
   text-align: right;
 }
+
+/* Sidebar Styles */
+.sidebar {
+  grid-column: 1;
+  height: 100vh;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-color);
+  border-radius: 0; /* Override glass-panel border radius */
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.4);
+}
+
+.sidebar-header {
+  padding: 20px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.brand-title {
+  font-size: 1.4rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: 0.5px;
+}
+
+.sidebar-section {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sidebar-section.flex-grow {
+  flex-grow: 1;
+}
+
+.sidebar-section.scrollable {
+  overflow-y: auto;
+}
+
+/* Custom Scrollbar for Sidebar */
+.scrollable::-webkit-scrollbar {
+  width: 6px;
+}
+.scrollable::-webkit-scrollbar-track {
+  background: transparent;
+}
+.scrollable::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+.scrollable::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary);
+}
+
+.section-header svg {
+  color: var(--accent-primary);
+}
+
+.section-header h3 {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.info-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  row-gap: 8px;
+  column-gap: 16px;
+  font-size: 0.85rem;
+}
+
+.info-label {
+  color: var(--text-muted);
+}
+
+.info-val {
+  color: var(--text-primary);
+  text-align: right;
+  word-break: break-all;
+}
+
+/* Tree Structure */
+.tree-root {
+  list-style: none;
+  padding-left: 0;
+}
+
+.tree-node {
+  margin: 4px 0;
+  padding-left: 12px;
+}
+
+.tree-node-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background var(--transition-speed);
+}
+
+.tree-node-content:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tree-node-content.selected {
+  background: rgba(45, 212, 191, 0.15);
+  border: 1px solid var(--border-hover);
+  color: var(--accent-primary);
+}
+
+.tree-node-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+}
+
+.tree-node-content.selected .tree-node-icon {
+  color: var(--accent-primary);
+}
+
+.tree-node-children {
+  list-style: none;
+  padding-left: 14px;
+  border-left: 1px dashed rgba(255, 255, 255, 0.1);
+  margin-left: 18px;
+}
+
+/* Properties panel spacing */
+.inspector-placeholder {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  padding: 10px 0;
+}
+
+/* Responsiveness: Sidebar collapsibility */
+@media (max-width: 768px) {
+  .app-container {
+    grid-template-columns: 1fr;
+  }
+  .sidebar {
+    position: absolute;
+    left: -320px;
+    top: 0;
+    width: 320px;
+    height: 100%;
+    transition: transform var(--transition-speed) ease;
+  }
+  .sidebar.active {
+    transform: translateX(320px);
+  }
+}
+
 

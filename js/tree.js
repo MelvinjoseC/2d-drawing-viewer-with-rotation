@@ -1,0 +1,249 @@
+// js/tree.js
+import viewer from './viewer.js';
+import * as THREE from 'three';
+
+class HierarchyExplorer {
+  constructor() {
+    this.treeRoot = document.getElementById('object-tree');
+    this.inspector = document.getElementById('inspector-panel');
+    
+    this.metaName = document.getElementById('meta-name');
+    this.metaSize = document.getElementById('meta-size');
+    this.metaVerts = document.getElementById('meta-verts');
+    this.metaFaces = document.getElementById('meta-faces');
+    
+    this.selectedNodeElement = null;
+    this.selectedObject = null;
+    
+    this.init();
+  }
+
+  init() {
+    // Listen for model loading completion
+    window.addEventListener('model-loaded', (e) => {
+      const { filename, size, object } = e.detail;
+      this.displayMetadata(filename, size, object);
+      this.buildTree(object);
+    });
+
+    // Listen for raycast selections from the viewer
+    window.addEventListener('viewer-object-selected', (e) => {
+      const object = e.detail.object;
+      this.selectObjectFromViewer(object);
+    });
+  }
+
+  formatBytes(bytes) {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  }
+
+  displayMetadata(filename, size, object) {
+    this.metaName.textContent = filename;
+    this.metaSize.textContent = this.formatBytes(size);
+
+    // Count vertices & faces
+    let vertsCount = 0;
+    let facesCount = 0;
+    object.traverse((child) => {
+      if (child.isMesh && child.geometry) {
+        const geom = child.geometry;
+        if (geom.attributes.position) {
+          vertsCount += geom.attributes.position.count;
+        }
+        if (geom.index) {
+          facesCount += geom.index.count / 3;
+        } else if (geom.attributes.position) {
+          facesCount += geom.attributes.position.count / 3;
+        }
+      }
+    });
+
+    this.metaVerts.textContent = vertsCount.toLocaleString();
+    this.metaFaces.textContent = Math.round(facesCount).toLocaleString();
+  }
+
+  buildTree(object) {
+    this.treeRoot.innerHTML = '';
+    
+    const rootLi = this.createTreeNode(object);
+    this.treeRoot.appendChild(rootLi);
+  }
+
+  createTreeNode(object) {
+    const li = document.createElement('li');
+    li.className = 'tree-node';
+    li.dataset.uuid = object.uuid;
+    
+    const content = document.createElement('div');
+    content.className = 'tree-node-content';
+    
+    // Choose icon based on object type
+    let iconSvg = '<svg class="tree-node-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>'; // Mesh (cube)
+    if (object.children.length > 0) {
+      iconSvg = '<svg class="tree-node-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'; // Group (folder)
+    }
+
+    content.innerHTML = `
+      ${iconSvg}
+      <span class="node-name">${object.name || object.type || 'Object'}</span>
+    `;
+
+    li.appendChild(content);
+
+    // Node Selection Click
+    content.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.selectNode(content, object);
+    });
+
+    // Recursively append children
+    if (object.children && object.children.length > 0) {
+      const ul = document.createElement('ul');
+      ul.className = 'tree-node-children';
+      object.children.forEach((child) => {
+        // Skip helper groups, lighting, camera etc.
+        if (child.name !== 'helpersGroup' && child.name !== 'lightsGroup' && !child.isLight && !child.isCamera) {
+          ul.appendChild(this.createTreeNode(child));
+        }
+      });
+      if (ul.children.length > 0) {
+        li.appendChild(ul);
+      }
+    }
+
+    return li;
+  }
+
+  selectNode(element, object) {
+    // 1. Remove highlight from previous selection
+    if (this.selectedNodeElement) {
+      this.selectedNodeElement.classList.remove('selected');
+    }
+
+    // Restore previous object material emissive color
+    if (this.selectedObject && this.selectedObject.isMesh && this.selectedObject.material) {
+      this.resetEmissiveColor(this.selectedObject);
+    }
+
+    // 2. Select new node
+    this.selectedNodeElement = element;
+    this.selectedNodeElement.classList.add('selected');
+    this.selectedObject = object;
+
+    // Highlight mesh inside viewer (glowing selection)
+    if (object.isMesh && object.material) {
+      this.setEmissiveColor(object);
+    }
+
+    // 3. Update inspector panel
+    this.showProperties(object);
+  }
+
+  setEmissiveColor(mesh) {
+    const applyEmissive = (mat) => {
+      if (mat.emissive) {
+        mat.userData.originalEmissive = mat.emissive.getHex();
+        mat.emissive.setHex(0x14b8a6); // Glowing teal highlight
+      }
+    };
+    if (Array.isArray(mesh.material)) {
+      mesh.material.forEach(applyEmissive);
+    } else {
+      applyEmissive(mesh.material);
+    }
+  }
+
+  resetEmissiveColor(mesh) {
+    const restoreEmissive = (mat) => {
+      if (mat.emissive && mat.userData.originalEmissive !== undefined) {
+        mat.emissive.setHex(mat.userData.originalEmissive);
+      }
+    };
+    if (Array.isArray(mesh.material)) {
+      mesh.material.forEach(restoreEmissive);
+    } else {
+      restoreEmissive(mesh.material);
+    }
+  }
+
+  selectObjectFromViewer(object) {
+    if (!object) return;
+    
+    // Find tree node corresponding to object uuid
+    const li = this.treeRoot.querySelector(`li[data-uuid="${object.uuid}"]`);
+    if (li) {
+      const content = li.querySelector('.tree-node-content');
+      if (content) {
+        this.selectNode(content, object);
+        
+        // Auto scroll sidebar node into view
+        content.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+  }
+
+  showProperties(object) {
+    this.inspector.innerHTML = '';
+
+    const props = [
+      { label: 'Type', val: object.type },
+      { label: 'Name', val: object.name || 'Unnamed' },
+      { label: 'UUID', val: object.uuid.substring(0, 8) + '...' }
+    ];
+
+    // Mesh specific details
+    if (object.isMesh && object.geometry) {
+      const geom = object.geometry;
+      let vertCount = 0;
+      let triCount = 0;
+      if (geom.attributes.position) {
+        vertCount = geom.attributes.position.count;
+      }
+      if (geom.index) {
+        triCount = geom.index.count / 3;
+      } else if (geom.attributes.position) {
+        triCount = geom.attributes.position.count / 3;
+      }
+
+      props.push(
+        { label: 'Vertices', val: vertCount.toLocaleString() },
+        { label: 'Triangles', val: Math.round(triCount).toLocaleString() }
+      );
+
+      // Volume/Dimensions estimate
+      const box = new THREE.Box3().setFromObject(object);
+      const size = box.getSize(new THREE.Vector3());
+      props.push(
+        { label: 'Width (X)', val: size.x.toFixed(3) },
+        { label: 'Height (Y)', val: size.y.toFixed(3) },
+        { label: 'Depth (Z)', val: size.z.toFixed(3) }
+      );
+    }
+
+    // Location coordinates
+    props.push(
+      { label: 'Pos X', val: object.position.x.toFixed(3) },
+      { label: 'Pos Y', val: object.position.y.toFixed(3) },
+      { label: 'Pos Z', val: object.position.z.toFixed(3) }
+    );
+
+    props.forEach(p => {
+      const lbl = document.createElement('span');
+      lbl.className = 'info-label';
+      lbl.textContent = p.label + ':';
+      
+      const val = document.createElement('span');
+      val.className = 'info-val';
+      val.textContent = p.val;
+      
+      this.inspector.appendChild(lbl);
+      this.inspector.appendChild(val);
+    });
+  }
+}
+
+export default new HierarchyExplorer();

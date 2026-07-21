@@ -28,6 +28,47 @@
 </head>
 <body>
   <div id="app" class="app-container">
+    <!-- Sidebar Panel -->
+    <aside id="sidebar" class="sidebar glass-panel">
+      <div class="sidebar-header">
+        <h2 class="brand-title">AeroView</h2>
+      </div>
+      
+      <!-- File Metadata -->
+      <div class="sidebar-section">
+        <div class="section-header">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <h3>File Details</h3>
+        </div>
+        <div class="info-grid">
+          <span class="info-label">Name:</span><span id="meta-name" class="info-val">No model loaded</span>
+          <span class="info-label">Size:</span><span id="meta-size" class="info-val">-</span>
+          <span class="info-label">Vertices:</span><span id="meta-verts" class="info-val">-</span>
+          <span class="info-label">Faces:</span><span id="meta-faces" class="info-val">-</span>
+        </div>
+      </div>
+
+      <!-- Tree Hierarchy Explorer -->
+      <div class="sidebar-section flex-grow scrollable">
+        <div class="section-header">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <h3>Hierarchy Tree</h3>
+        </div>
+        <ul id="object-tree" class="tree-root"></ul>
+      </div>
+
+      <!-- Properties Inspector -->
+      <div class="sidebar-section">
+        <div class="section-header">
+          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <h3>Properties</h3>
+        </div>
+        <div id="inspector-panel" class="info-grid">
+          <span class="inspector-placeholder">Click an element to view properties</span>
+        </div>
+      </div>
+    </aside>
+
     <!-- Main Viewer Area -->
     <main id="viewer-container">
       <div id="canvas-container"></div>
@@ -60,5 +101,6 @@
   <!-- Main Script -->
   <script type="module" src="js/viewer.js"></script>
   <script type="module" src="js/animation.js"></script>
+  <script type="module" src="js/tree.js"></script>
 </body>
 </html>

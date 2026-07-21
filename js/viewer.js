@@ -75,10 +75,13 @@ class CADViewer {
     // 6. Setup Drag & Drop Handlers
     this.initUploadHandlers();
     
-    // 7. Event Listeners
+    // 7. Setup Raycasting Selection
+    this.initSelection();
+    
+    // 8. Event Listeners
     window.addEventListener('resize', () => this.onWindowResize());
     
-    // 8. Start Render Loop
+    // 9. Start Render Loop
     this.animate();
   }
 
@@ -238,6 +241,17 @@ class CADViewer {
         this.currentModel = loadedObject;
         this.fitToView(loadedObject);
         this.updateShadowCamera(loadedObject);
+
+        // Dispatch load success event
+        const event = new CustomEvent('model-loaded', {
+          detail: {
+            filename: file.name,
+            size: file.size,
+            object: loadedObject
+          }
+        });
+        window.dispatchEvent(event);
+
         this.hideLoader();
       } else {
         throw new Error('Loader did not return a valid 3D Object.');
@@ -246,6 +260,54 @@ class CADViewer {
       console.error(error);
       this.showError(`Load Failed`, error.message);
     }
+  }
+
+  initSelection() {
+    this.raycaster = new THREE.Raycaster();
+    this.mouse = new THREE.Vector2();
+    
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+
+    this.container.addEventListener('mousedown', (e) => {
+      isDragging = false;
+      startX = e.clientX;
+      startY = e.clientY;
+    });
+
+    this.container.addEventListener('mouseup', (e) => {
+      const deltaX = Math.abs(e.clientX - startX);
+      const deltaY = Math.abs(e.clientY - startY);
+      if (deltaX > 5 || deltaY > 5) {
+        isDragging = true;
+      }
+      
+      if (!isDragging) {
+        // It was a click, not a drag! Run selection
+        const rect = this.renderer.domElement.getBoundingClientRect();
+        this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        this.raycaster.setFromCamera(this.mouse, this.camera);
+        
+        if (!this.currentModel) return;
+
+        // Raycast against all objects in our model group
+        const intersects = this.raycaster.intersectObjects(this.currentModel.children, true);
+
+        if (intersects.length > 0) {
+          // Find the Mesh or specific Object3D
+          let selectedObj = intersects[0].object;
+          
+          // Dispatch object selection event
+          const event = new CustomEvent('viewer-object-selected', {
+            detail: { object: selectedObj }
+          });
+          window.dispatchEvent(event);
+        }
+      }
+    });
   }
 
   // Placeholder methods for loader implementations
