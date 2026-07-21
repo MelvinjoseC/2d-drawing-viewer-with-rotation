@@ -59,11 +59,74 @@ class CADViewer {
     this.controls.dampingFactor = 0.05;
     this.controls.screenSpacePanning = true;
     
-    // 5. Event Listeners
+    // 5. Setup Lighting & Scene Helpers
+    this.setupLighting();
+    this.setupHelpers();
+    
+    // 6. Event Listeners
     window.addEventListener('resize', () => this.onWindowResize());
     
-    // 6. Start Render Loop
+    // 7. Start Render Loop
     this.animate();
+  }
+
+  setupLighting() {
+    this.lightsGroup = new THREE.Group();
+    this.scene.add(this.lightsGroup);
+
+    // Ambient light
+    this.ambientLight = new THREE.AmbientLight('#ffffff', 0.6);
+    this.lightsGroup.add(this.ambientLight);
+
+    // Key Light (Directional)
+    this.keyLight = new THREE.DirectionalLight('#ffffff', 1.0);
+    this.keyLight.position.set(20, 40, 20);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.width = 2048;
+    this.keyLight.shadow.mapSize.height = 2048;
+    this.keyLight.shadow.bias = -0.0001;
+    this.lightsGroup.add(this.keyLight);
+
+    // Fill Light (Directional)
+    this.fillLight = new THREE.DirectionalLight('#79c5ff', 0.4);
+    this.fillLight.position.set(-20, 20, -20);
+    this.lightsGroup.add(this.fillLight);
+
+    // Rim Light (Directional)
+    this.rimLight = new THREE.DirectionalLight('#b55fe6', 0.3);
+    this.rimLight.position.set(0, -30, 0);
+    this.lightsGroup.add(this.rimLight);
+  }
+
+  setupHelpers() {
+    this.helpersGroup = new THREE.Group();
+    this.scene.add(this.helpersGroup);
+
+    // Grid helper
+    this.grid = new THREE.GridHelper(50, 50, '#2dd4bf', '#1e293b');
+    this.grid.position.y = -0.01; // Slightly below zero plane to prevent z-fighting
+    this.helpersGroup.add(this.grid);
+
+    // Axis helper
+    this.axes = new THREE.AxesHelper(10);
+    this.axes.position.y = 0.01;
+    // Customize axis colors to fit theme
+    const colors = this.axes.geometry.attributes.color;
+    colors.setXYZ(0, 0.96, 0.25, 0.37); // X-axis red-ish (accent-danger)
+    colors.setXYZ(1, 0.96, 0.25, 0.37);
+    colors.setXYZ(2, 0.17, 0.83, 0.75); // Y-axis teal
+    colors.setXYZ(3, 0.17, 0.83, 0.75);
+    colors.setXYZ(4, 0.66, 0.37, 0.90); // Z-axis violet
+    colors.setXYZ(5, 0.66, 0.37, 0.90);
+    this.helpersGroup.add(this.axes);
+  }
+
+  toggleGrid(visible) {
+    if (this.grid) this.grid.visible = visible !== undefined ? visible : !this.grid.visible;
+  }
+
+  toggleAxes(visible) {
+    if (this.axes) this.axes.visible = visible !== undefined ? visible : !this.axes.visible;
   }
 
   onWindowResize() {
