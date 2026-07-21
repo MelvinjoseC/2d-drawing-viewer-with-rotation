@@ -8,6 +8,7 @@ import { loadPLYModel } from './loaders/ply-loader.js';
 import { loadFBXModel } from './loaders/fbx-loader.js';
 import { loadDAEModel } from './loaders/dae-loader.js';
 import { load3DSModel } from './loaders/tds-loader.js';
+import { loadDXFModel } from './loaders/dxf-loader.js';
 
 class CADViewer {
   constructor() {
@@ -268,7 +269,9 @@ class CADViewer {
   async load3DS(file) {
     return await load3DSModel(file, this);
   }
-  async loadDXF(file) { throw new Error('DXF loader not loaded yet.'); }
+  async loadDXF(file) {
+    return await loadDXFModel(file, this);
+  }
   async loadSTEPOrIGES(file) { throw new Error('STEP/IGES loader not loaded yet.'); }
 
   setupLighting() {
