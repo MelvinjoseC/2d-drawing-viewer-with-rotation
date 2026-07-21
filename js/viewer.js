@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGLTFModel } from './loaders/gltf-loader.js';
 import { loadSTLModel } from './loaders/stl-loader.js';
 import { loadOBJModel } from './loaders/obj-loader.js';
+import { loadPLYModel } from './loaders/ply-loader.js';
 
 class CADViewer {
   constructor() {
@@ -252,7 +253,9 @@ class CADViewer {
   async loadOBJ(file, mtlFile) {
     return await loadOBJModel(file, mtlFile, this);
   }
-  async loadPLY(file) { throw new Error('PLY loader not loaded yet.'); }
+  async loadPLY(file) {
+    return await loadPLYModel(file, this);
+  }
   async loadFBX(file) { throw new Error('FBX loader not loaded yet.'); }
   async loadDAE(file) { throw new Error('Collada loader not loaded yet.'); }
   async load3DS(file) { throw new Error('3DS loader not loaded yet.'); }
