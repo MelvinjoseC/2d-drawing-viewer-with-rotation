@@ -77,11 +77,14 @@ class CADViewer {
     
     // 7. Setup Raycasting Selection
     this.initSelection();
+
+    // 8. Setup Action Toolbar
+    this.initToolbar();
     
-    // 8. Event Listeners
+    // 9. Event Listeners
     window.addEventListener('resize', () => this.onWindowResize());
     
-    // 9. Start Render Loop
+    // 10. Start Render Loop
     this.animate();
   }
 
@@ -308,6 +311,84 @@ class CADViewer {
         }
       }
     });
+  }
+
+  initToolbar() {
+    const fitBtn = document.getElementById('tb-fit');
+    const cameraBtn = document.getElementById('tb-camera');
+    const gridBtn = document.getElementById('tb-grid');
+    const lightPresetLinks = document.querySelectorAll('.light-preset-item');
+
+    if (fitBtn) {
+      fitBtn.addEventListener('click', () => {
+        if (this.currentModel) this.fitToView(this.currentModel);
+      });
+    }
+
+    if (cameraBtn) {
+      cameraBtn.addEventListener('click', () => {
+        const currentMode = this.camera === this.cameraPersp ? 'orthographic' : 'perspective';
+        this.setCameraMode(currentMode);
+        cameraBtn.classList.toggle('active', currentMode === 'orthographic');
+      });
+    }
+
+    if (gridBtn) {
+      gridBtn.addEventListener('click', () => {
+        this.toggleGrid();
+        gridBtn.classList.toggle('active', this.grid.visible);
+      });
+    }
+
+    lightPresetLinks.forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        lightPresetLinks.forEach(l => l.classList.remove('active'));
+        link.classList.add('active');
+        
+        const preset = link.dataset.preset;
+        this.setLightingPreset(preset);
+      });
+    });
+  }
+
+  setLightingPreset(preset) {
+    if (!this.keyLight || !this.ambientLight || !this.fillLight || !this.rimLight) return;
+    
+    if (preset === 'bright') {
+      this.ambientLight.color.setHex(0xffffff);
+      this.ambientLight.intensity = 1.0;
+      this.keyLight.intensity = 0.8;
+      this.keyLight.color.setHex(0xffffff);
+      this.keyLight.castShadow = false;
+      this.fillLight.intensity = 0.5;
+      this.rimLight.intensity = 0.2;
+    } else if (preset === 'dramatic') {
+      this.ambientLight.color.setHex(0xffffff);
+      this.ambientLight.intensity = 0.2;
+      this.keyLight.intensity = 2.0;
+      this.keyLight.color.setHex(0xffe6c4); // Warm keylight
+      this.keyLight.castShadow = true;
+      this.fillLight.intensity = 0.2;
+      this.rimLight.intensity = 0.5;
+    } else if (preset === 'blueprint') {
+      this.ambientLight.color.setHex(0x0c1e30); // deep blue ambient
+      this.ambientLight.intensity = 0.6;
+      this.keyLight.intensity = 1.5;
+      this.keyLight.color.setHex(0x2dd4bf); // cyan keylight
+      this.keyLight.castShadow = false;
+      this.fillLight.intensity = 0.2;
+      this.rimLight.intensity = 0.1;
+    } else {
+      // 'default'
+      this.ambientLight.color.setHex(0xffffff);
+      this.ambientLight.intensity = 0.6;
+      this.keyLight.intensity = 1.0;
+      this.keyLight.color.setHex(0xffffff);
+      this.keyLight.castShadow = true;
+      this.fillLight.intensity = 0.4;
+      this.rimLight.intensity = 0.3;
+    }
   }
 
   // Placeholder methods for loader implementations
