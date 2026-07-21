@@ -5,6 +5,7 @@ import { loadGLTFModel } from './loaders/gltf-loader.js';
 import { loadSTLModel } from './loaders/stl-loader.js';
 import { loadOBJModel } from './loaders/obj-loader.js';
 import { loadPLYModel } from './loaders/ply-loader.js';
+import { loadFBXModel } from './loaders/fbx-loader.js';
 
 class CADViewer {
   constructor() {
@@ -256,7 +257,9 @@ class CADViewer {
   async loadPLY(file) {
     return await loadPLYModel(file, this);
   }
-  async loadFBX(file) { throw new Error('FBX loader not loaded yet.'); }
+  async loadFBX(file) {
+    return await loadFBXModel(file, this);
+  }
   async loadDAE(file) { throw new Error('Collada loader not loaded yet.'); }
   async load3DS(file) { throw new Error('3DS loader not loaded yet.'); }
   async loadDXF(file) { throw new Error('DXF loader not loaded yet.'); }
