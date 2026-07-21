@@ -63,12 +63,192 @@ class CADViewer {
     this.setupLighting();
     this.setupHelpers();
     
-    // 6. Event Listeners
+    // 6. Setup Drag & Drop Handlers
+    this.initUploadHandlers();
+    
+    // 7. Event Listeners
     window.addEventListener('resize', () => this.onWindowResize());
     
-    // 7. Start Render Loop
+    // 8. Start Render Loop
     this.animate();
   }
+
+  initUploadHandlers() {
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const browseBtn = document.querySelector('.btn-primary');
+
+    if (browseBtn && fileInput) {
+      browseBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        if (e.target.files.length > 0) {
+          this.loadFiles(Array.from(e.target.files));
+        }
+      });
+    }
+
+    // Drag-and-drop zone events
+    window.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('active');
+    });
+
+    dropZone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('active');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('active');
+      if (e.dataTransfer.files.length > 0) {
+        this.loadFiles(Array.from(e.dataTransfer.files));
+      }
+    });
+  }
+
+  // Loader UI helpers
+  showLoader(title, status = '') {
+    const loader = document.getElementById('loader');
+    const lTitle = document.getElementById('loader-title');
+    const lStatus = document.getElementById('loader-status');
+    const lProgress = document.getElementById('loader-progress');
+    
+    if (lTitle) lTitle.textContent = title;
+    if (lStatus) lStatus.textContent = status;
+    if (lProgress) lProgress.style.width = '0%';
+    if (loader) loader.classList.remove('hidden');
+  }
+
+  updateLoaderProgress(percent, status = '') {
+    const lProgress = document.getElementById('loader-progress');
+    const lStatus = document.getElementById('loader-status');
+    if (lProgress) lProgress.style.width = `${percent}%`;
+    if (lStatus && status) lStatus.textContent = status;
+  }
+
+  hideLoader() {
+    const loader = document.getElementById('loader');
+    if (loader) loader.classList.add('hidden');
+  }
+
+  showError(title, message) {
+    this.showLoader(title, message);
+    const lProgress = document.getElementById('loader-progress');
+    if (lProgress) {
+      lProgress.style.width = '100%';
+      lProgress.style.background = 'var(--accent-danger)';
+    }
+    // Close error box on click
+    const loader = document.getElementById('loader');
+    if (loader) {
+      const clickHandler = () => {
+        this.hideLoader();
+        if (lProgress) lProgress.style.background = 'linear-gradient(90deg, var(--accent-primary), var(--accent-secondary))';
+        loader.removeEventListener('click', clickHandler);
+      };
+      loader.addEventListener('click', clickHandler);
+    }
+  }
+
+  clearCurrentModel() {
+    if (this.currentModel) {
+      this.scene.remove(this.currentModel);
+      this.currentModel.traverse((child) => {
+        if (child.isMesh) {
+          child.geometry.dispose();
+          if (Array.isArray(child.material)) {
+            child.material.forEach(m => m.dispose());
+          } else {
+            child.material.dispose();
+          }
+        }
+      });
+      this.currentModel = null;
+    }
+    // Clear animations
+    this.animationMixers = [];
+  }
+
+  updateShadowCamera(object) {
+    if (!object || !this.keyLight) return;
+    const box = new THREE.Box3().setFromObject(object);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
+    
+    // Reposition keylight relative to model size
+    this.keyLight.position.set(center.x + maxDim, center.y + maxDim * 1.5, center.z + maxDim);
+    this.keyLight.shadow.camera.left = -maxDim;
+    this.keyLight.shadow.camera.right = maxDim;
+    this.keyLight.shadow.camera.top = maxDim;
+    this.keyLight.shadow.camera.bottom = -maxDim;
+    this.keyLight.shadow.camera.near = 0.1;
+    this.keyLight.shadow.camera.far = maxDim * 5;
+    this.keyLight.shadow.camera.updateProjectionMatrix();
+  }
+
+  async loadFiles(files) {
+    // For now we process the first file. We can expand to multiple files later.
+    const file = files[0];
+    const name = file.name.toLowerCase();
+    const extension = name.substring(name.lastIndexOf('.'));
+    
+    this.showLoader(`Loading ${file.name}...`, 'Reading file...');
+    this.clearCurrentModel();
+    
+    try {
+      let loadedObject = null;
+      
+      if (extension === '.gltf' || extension === '.glb') {
+        loadedObject = await this.loadGLTF(file);
+      } else if (extension === '.stl') {
+        loadedObject = await this.loadSTL(file);
+      } else if (extension === '.obj') {
+        // Check if there are companion files (like .mtl)
+        const mtlFile = files.find(f => f.name.toLowerCase().endsWith('.mtl'));
+        loadedObject = await this.loadOBJ(file, mtlFile);
+      } else if (extension === '.ply') {
+        loadedObject = await this.loadPLY(file);
+      } else if (extension === '.fbx') {
+        loadedObject = await this.loadFBX(file);
+      } else if (extension === '.dae') {
+        loadedObject = await this.loadDAE(file);
+      } else if (extension === '.3ds') {
+        loadedObject = await this.load3DS(file);
+      } else if (extension === '.dxf') {
+        loadedObject = await this.loadDXF(file);
+      } else if (['.step', '.stp', '.iges', '.igs'].includes(extension)) {
+        loadedObject = await this.loadSTEPOrIGES(file);
+      } else {
+        throw new Error(`Unsupported file format: ${extension}`);
+      }
+      
+      if (loadedObject) {
+        this.scene.add(loadedObject);
+        this.currentModel = loadedObject;
+        this.fitToView(loadedObject);
+        this.updateShadowCamera(loadedObject);
+        this.hideLoader();
+      } else {
+        throw new Error('Loader did not return a valid 3D Object.');
+      }
+    } catch (error) {
+      console.error(error);
+      this.showError(`Load Failed`, error.message);
+    }
+  }
+
+  // Placeholder methods for loader implementations
+  async loadGLTF(file) { throw new Error('glTF loader not loaded yet.'); }
+  async loadSTL(file) { throw new Error('STL loader not loaded yet.'); }
+  async loadOBJ(file, mtlFile) { throw new Error('OBJ loader not loaded yet.'); }
+  async loadPLY(file) { throw new Error('PLY loader not loaded yet.'); }
+  async loadFBX(file) { throw new Error('FBX loader not loaded yet.'); }
+  async loadDAE(file) { throw new Error('Collada loader not loaded yet.'); }
+  async load3DS(file) { throw new Error('3DS loader not loaded yet.'); }
+  async loadDXF(file) { throw new Error('DXF loader not loaded yet.'); }
+  async loadSTEPOrIGES(file) { throw new Error('STEP/IGES loader not loaded yet.'); }
 
   setupLighting() {
     this.lightsGroup = new THREE.Group();
@@ -227,3 +407,4 @@ class CADViewer {
 // Instantiate and attach to window for access in other files
 window.viewerInstance = new CADViewer();
 export default window.viewerInstance;
+
