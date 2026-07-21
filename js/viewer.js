@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { loadGLTFModel } from './loaders/gltf-loader.js';
 import { loadSTLModel } from './loaders/stl-loader.js';
+import { loadOBJModel } from './loaders/obj-loader.js';
 
 class CADViewer {
   constructor() {
@@ -248,7 +249,9 @@ class CADViewer {
   async loadSTL(file) {
     return await loadSTLModel(file, this);
   }
-  async loadOBJ(file, mtlFile) { throw new Error('OBJ loader not loaded yet.'); }
+  async loadOBJ(file, mtlFile) {
+    return await loadOBJModel(file, mtlFile, this);
+  }
   async loadPLY(file) { throw new Error('PLY loader not loaded yet.'); }
   async loadFBX(file) { throw new Error('FBX loader not loaded yet.'); }
   async loadDAE(file) { throw new Error('Collada loader not loaded yet.'); }
