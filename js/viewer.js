@@ -9,6 +9,7 @@ import { loadFBXModel } from './loaders/fbx-loader.js';
 import { loadDAEModel } from './loaders/dae-loader.js';
 import { load3DSModel } from './loaders/tds-loader.js';
 import { loadDXFModel } from './loaders/dxf-loader.js';
+import { loadSTEPOrIGESModel } from './loaders/step-loader.js';
 
 class CADViewer {
   constructor() {
@@ -272,7 +273,9 @@ class CADViewer {
   async loadDXF(file) {
     return await loadDXFModel(file, this);
   }
-  async loadSTEPOrIGES(file) { throw new Error('STEP/IGES loader not loaded yet.'); }
+  async loadSTEPOrIGES(file) {
+    return await loadSTEPOrIGESModel(file, this);
+  }
 
   setupLighting() {
     this.lightsGroup = new THREE.Group();
