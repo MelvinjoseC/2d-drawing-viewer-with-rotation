@@ -1,0 +1,60 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>AeroView Test Runner</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <style>
+    body {
+      padding: 40px;
+      overflow: auto;
+      background: #080c10;
+      color: #f8fafc;
+      font-family: 'Outfit', sans-serif;
+    }
+    .test-box {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 24px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .log-line {
+      font-family: monospace;
+      font-size: 0.85rem;
+      padding: 4px 0;
+    }
+    .log-pass { color: #2dd4bf; }
+    .log-fail { color: #f43f5e; }
+    .log-head { color: #a855f7; font-weight: bold; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <div class="test-box">
+    <h2>🧪 AeroView Automated Test Suite</h2>
+    <div id="test-output"></div>
+  </div>
+  <script>
+    const output = document.getElementById('test-output');
+    const oldLog = console.log;
+    const oldErr = console.error;
+    console.log = (...args) => {
+      oldLog(...args);
+      const div = document.createElement('div');
+      const text = args.join(' ');
+      div.className = 'log-line ' + (text.includes('PASS') ? 'log-pass' : (text.startsWith('[') ? 'log-head' : ''));
+      div.textContent = text;
+      output.appendChild(div);
+    };
+    console.error = (...args) => {
+      oldErr(...args);
+      const div = document.createElement('div');
+      div.className = 'log-line log-fail';
+      div.textContent = args.join(' ');
+      output.appendChild(div);
+    };
+  </script>
+  <script src="viewer.test.js"></script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+﻿{
+  "name": "aeroview-cad-viewer",
+  "version": "2.0.0",
+  "description": "High-performance browser-based 2D/3D CAD and animation visualization engine with WebGL and WebAssembly kernels",
+  "main": "js/viewer.js",
+  "scripts": {
+    "test": "node tests/viewer.test.js",
+    "start": "npx serve ."
+  },
+  "keywords": [
+    "cad",
+    "threejs",
+    "webgl",
+    "step",
+    "iges",
+    "dxf",
+    "stl",
+    "gltf",
+    "3d-viewer",
+    "2d-cad"
+  ],
+  "author": "MelvinjoseC",
+  "license": "MIT"
+}

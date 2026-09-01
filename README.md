@@ -1,75 +1,144 @@
-# AeroView - Modern 2D/3D CAD & Animation Viewer
+﻿# AeroView - High-Performance 2D/3D CAD & Animation Viewer
 
-AeroView is a premium, high-performance, serverless 2D/3D CAD and animation visualizer that runs entirely in your web browser. 
+[![CI & Deployment](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation/actions/workflows/ci.yml/badge.svg)](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](https://opensource.org/licenses/MIT)
+[![Three.js](https://img.shields.io/badge/Three.js-r160-black.svg?logo=three.js)](https://threejs.org/)
+[![WebAssembly](https://img.shields.io/badge/WebAssembly-Enabled-purple.svg?logo=webassembly)](https://webassembly.org/)
 
-By utilizing **client-side WebAssembly parsing kernels** (like OpenCascade and dxf-parser) combined with **Three.js**, AeroView processes files locally on your machine. This eliminates slow server upload times, ensures 100% data privacy, and works completely offline—all for free.
-
----
-
-## Key Features
-
-- 🌲 **Model Hierarchy Tree Explorer:** Recursively navigate the assemblies, blocks, groups, and layers of your design.
-- ℹ️ **Properties Inspector:** Click any element in the 3D viewport or model tree to inspect geometric properties, widths, vertex counts, color settings, and coordinates.
-- 📐 **3D Measurement Ruler:** Click any two points on your meshes to calculate point-to-point 3D distances with glowing line indicators and dynamic labels.
-- 🔪 **Section Plane Slicing:** Perform internal slicing inspections along the X, Y, or Z axes using responsive range sliders.
-- 🎬 **Animation Playback Dashboard:** Play/pause skeletal rigs, scrub timelines, select from multiple animation clips, and adjust playback speed (0.25x - 2.0x).
-- ☀️ **Lighting Presets:** Quickly switch between preconfigured illumination sets: *Studio Preset*, *Bright Ambient*, *Dramatic Contrast*, and *CAD Blueprint*.
-- 💾 **Export Formats:** Instantly capture high-resolution snapshots (PNG) or compile and export loaded models to standard binary GLTF (.glb) files.
-- ⌨️ **Keyboard Shortcuts:** Built-in hotkeys for rapid workflow management.
+**AeroView** is a client-side, zero-dependency, serverless 2D/3D CAD engineering visualizer and animation inspection engine. Built with **Three.js** and WebAssembly-powered boundary-representation (B-Rep) kernels (OpenCascade.js & dxf-parser), AeroView executes 100% locally in your browser with enterprise-grade privacy, zero server lag, and instant rendering.
 
 ---
 
-## Supported File Extensions
+## 🏗️ System Architecture
 
-AeroView supports a comprehensive list of CAD, 3D printing, and animation file formats:
+```mermaid
+graph TD
+    subgraph Client Browser [Client-Side Browser Environment]
+        UI[Glassmorphic UI Toolbar & Sidebar] --> Engine[CADViewer Core Engine]
+        
+        subgraph Ingestion [Parsers & Loaders]
+            DXF[dxf-parser 2D Vectors] --> Engine
+            OCCT[OpenCascade.js WASM B-Rep] --> Engine
+            ThreeLoaders[glTF / STL / OBJ / PLY / FBX / DAE / 3DS] --> Engine
+            Procedural[Built-in Procedural CAD Catalog] --> Engine
+        end
 
-| Category | Formats | Extension | Description |
+        subgraph Analysis [Inspection & Analysis Suite]
+            Engine --> Rotation[2D Screen Rotation & Slerp Orientations]
+            Engine --> Gizmo[Synchronized 3D ViewCube Gizmo]
+            Engine --> Shading[Multi-Mode Render Styles PBR / X-Ray / Edges / Clay]
+            Engine --> Explode[Assembly Explode with Radial Dispersion]
+            Engine --> Measure[Precision 3D Ruler, Angle & Bounding Box]
+            Engine --> Section[Section Plane Dynamic Slicing]
+            Engine --> Annotations[Spatial 3D Issue Pinning & JSON Export]
+            Engine --> Telemetry[Real-Time WebGL Performance HUD]
+        end
+    end
+```
+
+---
+
+## ✨ Core Engineering Features
+
+### 🔄 2D Drawing Rotation & Slerp Camera Orientations
+- **Continuous 2D Screen Rotation:** Instant 90° CCW / CW view rotations for architectural floor plans and 2D vector drawings.
+- **Parametric View Orientations:** Top, Bottom, Front, Back, Left, Right, and Isometric transitions with smooth cubic-bezier camera slerp interpolation.
+
+### 🎲 Interactive 3D ViewCube & Compass Gizmo
+- Dual-canvas orientation cube tracking main viewport rotation matrices in real time.
+- Clickable interactive faces with hover feedback and compass ring (N, S, E, W).
+
+### 🎨 Multi-Mode Rendering Styles
+- **Standard PBR:** Full physically-based rendering with soft shadow maps and environment lighting.
+- **Shaded + Feature Edges:** Sharp geometric contour outlines using thresholded `EdgesGeometry`.
+- **Wireframe Topology:** Clean structural polygon grid.
+- **X-Ray / Translucent:** Semi-transparent ghost mode for inspecting internal channels and cavities.
+- **Studio Clay / MatCap:** Sculpting clay finish for inspecting curvature and surface quality.
+- **Surface Normals:** Color-coded unit normal vectors for facet direction validation.
+- **Hidden Line:** Classical blueprint CAD line drawing.
+
+### 💥 Explode Assembly Tool
+- Radial and axial ($X, Y, Z$) part dispersal slider (0% to 200%) with automatic center-of-mass calculation.
+
+### 📐 Precision Measurement Suite
+- **Linear 3D Distance:** Click two points to measure exact Euclidean distance with floating billboard badges.
+- **3-Point Angle Measurement:** Computes angle $\theta = \arccos\left(\frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\| \|\vec{v}\|}\right)$ in degrees.
+- **Bounding Box Sizing:** Visualizes minimum bounding volume ($W \times H \times D$) and volume metrics.
+
+### 📍 3D Spatial Annotations & Markups
+- Drop persistent numbered 3D marker pins on mesh surfaces.
+- Categorize by severity (`Info`, `Warning`, `Critical`) with clickable focus-camera integration and JSON export.
+
+### ⚙️ Built-in Procedural CAD Catalog
+- Test instant assemblies without external files:
+  1. *Gearbox Reducer Assembly (Multi-gear drive)*
+  2. *Precision Machined Bracket (Gussets & bolt holes)*
+  3. *High-Speed Turbine Impeller (Curved airfoils)*
+  4. *2D Architectural Floor Plan (Vector layout)*
+
+### ⚡ Real-Time WebGL Telemetry
+- Live FPS counter, frame time (ms), GPU draw calls, total triangles, geometry memory allocations, and hardware GPU detector.
+
+### 🌓 Workspace Themes
+- Five tuned color palettes: *Dark Studio*, *CAD Blueprint Blue*, *Studio Light (Platinum)*, *Cyberpunk Neon*, and *Monochrome Stealth*.
+
+---
+
+## 📂 Supported File Formats
+
+| Category | Formats | Extension | Parser Kernel |
 |---|---|---|---|
-| **CAD (WebAssembly)** | STEP / IGES | `.step`, `.stp`, `.iges`, `.igs` | Native boundary representation (B-Rep) parsed via OpenCascade |
-| **CAD (Vector Drawing)** | DXF | `.dxf` | 2D vector layouts parsed via dxf-parser and rendered in Orthographic view |
-| **Mesh / 3D Printing** | STL / PLY | `.stl`, `.ply` | ASCII/Binary polygon models and point clouds |
-| **Standard 3D** | OBJ / 3DS | `.obj` (+ `.mtl`), `.3ds` | Autodesk 3D Studio and Wavefront objects with material mapping |
-| **Animation / Rigs** | glTF / GLB / FBX / DAE | `.gltf`, `.glb`, `.fbx`, `.dae` | Textured static meshes or interactive skeletal animations |
-
-> [!NOTE]
-> **Proprietary DWG Formats:** DWG is a closed format. We recommend converting your DWG files to standard DXF using free utility converters before dragging them into AeroView.
+| **CAD B-Rep (WASM)** | STEP / IGES | `.step`, `.stp`, `.iges`, `.igs` | OpenCascade.js WebAssembly |
+| **2D Vector CAD** | AutoCAD DXF | `.dxf` | dxf-parser + Vector Lines |
+| **Mesh / 3D Print** | STL / PLY | `.stl`, `.ply` | Three.js STLLoader / PLYLoader |
+| **Standard 3D** | OBJ (+MTL) / 3DS | `.obj`, `.3ds` | Three.js OBJLoader / TDSLoader |
+| **Animated Rigs** | glTF / GLB / FBX / DAE | `.gltf`, `.glb`, `.fbx`, `.dae` | GLTFLoader / FBXLoader / ColladaLoader |
 
 ---
 
-## Keyboard Shortcuts
+## ⌨️ Keyboard Shortcuts Cheat Sheet
 
-Press these keys in the viewer canvas to speed up your work:
-
-- **`R`** — Reset camera position & Fit model to screen
-- **`C`** — Toggle camera mode (Perspective vs. 2D Orthographic)
-- **`G`** — Toggle floor grid visibility
-- **`M`** — Toggle Point-to-Point Measurement Ruler
-- **`S`** — Toggle Section Slicing panel
-- **`Space`** — Play / Pause animation playback
-- **`Esc`** — Close current active tool
+| Key | Action |
+|---|---|
+| **`R`** | Reset camera position & Fit model to view |
+| **`Q` / `E`** | Rotate 2D view 90° Counter-Clockwise / Clockwise |
+| **`1` - `4`** | Jump to Top (`1`), Front (`2`), Right (`3`), Isometric (`4`) view |
+| **`W`** | Toggle Wireframe topology rendering |
+| **`G`** | Toggle Floor Grid helper |
+| **`C`** | Toggle Camera Mode (Perspective 3D vs. Orthographic 2D) |
+| **`M`** | Toggle Precision Measurement Ruler |
+| **`S`** | Toggle Section Plane Slicing |
+| **`X`** | Toggle Assembly Explode Tool |
+| **`A`** | Toggle 3D Spatial Annotation Tool |
+| **`F`** | Toggle WebGL Performance Telemetry HUD |
+| **`T`** | Cycle Workspace Themes |
+| **`Space`** | Play / Pause Skeletal Animation Timeline |
+| **`Esc`** | Deactivate active measurement/slicing/pin tools |
 
 ---
 
-## Running Locally
+## 🚀 Quickstart & Local Setup
 
-Because AeroView is a client-side single-page application, running it locally is extremely simple.
+Because AeroView is a client-side web application, running it locally is instant:
 
-### Option 1: Double-click
-Simply double-click the `index.html` file to open it in any modern browser! 
-
-*Note: For loading models that require fetching companion materials (like `.obj` loading `.mtl`) or fetching WebAssembly chunks, some browsers block local files (`file://`) due to CORS security policies. In those cases, use Option 2.*
-
-### Option 2: Local HTTP Server (Recommended)
-Fire up a simple HTTP server in the project folder:
-
-**Using Python (pre-installed on most systems):**
+### Using Python:
 ```bash
 python -m http.server 8000
 ```
-Open your browser and navigate to `http://localhost:8000`.
+Open `http://localhost:8000` in any web browser.
 
-**Using Node.js / npm:**
+### Using Node.js:
 ```bash
-npx serve
+npx serve .
 ```
-Open your browser and navigate to the address shown.
+
+### Running Automated Test Suite:
+```bash
+npm test
+```
+Or open `tests/index.html` in your browser for the visual interactive test runner.
+
+---
+
+## 📄 License
+Released under the [MIT License](LICENSE).
