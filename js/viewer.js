@@ -340,6 +340,30 @@ class CADViewer {
       });
     }
 
+    const rotCcwBtn = document.getElementById('tb-rot-ccw');
+    const rotCwBtn = document.getElementById('tb-rot-cw');
+    const viewPresetLinks = document.querySelectorAll('.view-preset-item');
+
+    if (rotCcwBtn) {
+      rotCcwBtn.addEventListener('click', () => {
+        this.rotateView2D(-90);
+      });
+    }
+
+    if (rotCwBtn) {
+      rotCwBtn.addEventListener('click', () => {
+        this.rotateView2D(90);
+      });
+    }
+
+    viewPresetLinks.forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const view = link.dataset.view;
+        this.setViewOrientation(view);
+      });
+    });
+
     lightPresetLinks.forEach((link) => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
@@ -559,6 +583,125 @@ class CADViewer {
     }
     
     this.controls.update();
+  }
+
+  /**
+   * Smoothly animate camera to a target position, target lookAt, and target up vector
+   */
+  animateCamera(targetPos, targetLookAt, targetUp = new THREE.Vector3(0, 1, 0), duration = 400) {
+    if (this._cameraAnimation) {
+      cancelAnimationFrame(this._cameraAnimation);
+      this._cameraAnimation = null;
+    }
+
+    const startPos = this.camera.position.clone();
+    const startTarget = this.controls.target.clone();
+    const startUp = this.camera.up.clone();
+    const startTime = performance.now();
+
+    // Ease-out cubic curve
+    const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+
+    const step = (currentTime) => {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1.0);
+      const eased = easeOutCubic(progress);
+
+      this.camera.position.lerpVectors(startPos, targetPos, eased);
+      this.controls.target.lerpVectors(startTarget, targetLookAt, eased);
+      this.camera.up.lerpVectors(startUp, targetUp, eased).normalize();
+
+      this.camera.lookAt(this.controls.target);
+      this.controls.update();
+
+      if (progress < 1.0) {
+        this._cameraAnimation = requestAnimationFrame(step);
+      } else {
+        this.camera.position.copy(targetPos);
+        this.controls.target.copy(targetLookAt);
+        this.camera.up.copy(targetUp);
+        this.controls.update();
+        this._cameraAnimation = null;
+      }
+    };
+
+    this._cameraAnimation = requestAnimationFrame(step);
+  }
+
+  /**
+   * Rotate view around screen viewing direction by specified degrees (+90, -90, etc.)
+   */
+  rotateView2D(degrees) {
+    const angle = (degrees * Math.PI) / 180;
+    const viewDir = new THREE.Vector3();
+    this.camera.getWorldDirection(viewDir); // Normalized view vector
+
+    const newUp = this.camera.up.clone().applyAxisAngle(viewDir, angle).normalize();
+    const currentTarget = this.controls.target.clone();
+    const currentPos = this.camera.position.clone();
+
+    // Rotate camera position around target along view direction axis
+    const offset = currentPos.clone().sub(currentTarget);
+    offset.applyAxisAngle(viewDir, angle);
+    const targetPos = currentTarget.clone().add(offset);
+
+    this.animateCamera(targetPos, currentTarget, newUp, 300);
+  }
+
+  /**
+   * Set standard CAD viewpoints (top, bottom, front, back, left, right, isometric)
+   */
+  setViewOrientation(orientation) {
+    const target = this.controls.target.clone();
+    let distance = this.camera.position.distanceTo(target);
+    if (distance < 0.1) {
+      if (this.currentModel) {
+        const box = new THREE.Box3().setFromObject(this.currentModel);
+        const size = box.getSize(new THREE.Vector3());
+        distance = Math.max(size.x, size.y, size.z) * 2;
+      } else {
+        distance = 20;
+      }
+    }
+
+    const targetPos = target.clone();
+    let targetUp = new THREE.Vector3(0, 1, 0);
+
+    switch (orientation.toLowerCase()) {
+      case 'top':
+        targetPos.set(target.x, target.y + distance, target.z);
+        targetUp.set(0, 0, -1);
+        break;
+      case 'bottom':
+        targetPos.set(target.x, target.y - distance, target.z);
+        targetUp.set(0, 0, 1);
+        break;
+      case 'front':
+        targetPos.set(target.x, target.y, target.z + distance);
+        targetUp.set(0, 1, 0);
+        break;
+      case 'back':
+        targetPos.set(target.x, target.y, target.z - distance);
+        targetUp.set(0, 1, 0);
+        break;
+      case 'left':
+        targetPos.set(target.x - distance, target.y, target.z);
+        targetUp.set(0, 1, 0);
+        break;
+      case 'right':
+        targetPos.set(target.x + distance, target.y, target.z);
+        targetUp.set(0, 1, 0);
+        break;
+      case 'isometric':
+      default: {
+        const isoOffset = distance / Math.sqrt(3);
+        targetPos.set(target.x + isoOffset, target.y + isoOffset, target.z + isoOffset);
+        targetUp.set(0, 1, 0);
+        break;
+      }
+    }
+
+    this.animateCamera(targetPos, target, targetUp, 450);
   }
 
   animate() {

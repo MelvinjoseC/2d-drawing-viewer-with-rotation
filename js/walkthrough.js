@@ -61,6 +61,26 @@ class OnboardingTour {
         // Reset View
         if (viewer.currentModel) viewer.fitToView(viewer.currentModel);
       } 
+      else if (key === 'q') {
+        // Rotate 90 deg CCW
+        viewer.rotateView2D(-90);
+      }
+      else if (key === 'e') {
+        // Rotate 90 deg CW
+        viewer.rotateView2D(90);
+      }
+      else if (key === '1') {
+        viewer.setViewOrientation('top');
+      }
+      else if (key === '2') {
+        viewer.setViewOrientation('front');
+      }
+      else if (key === '3') {
+        viewer.setViewOrientation('right');
+      }
+      else if (key === '4') {
+        viewer.setViewOrientation('isometric');
+      } 
       else if (key === 'g') {
         // Toggle Grid
         viewer.toggleGrid();
