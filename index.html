@@ -110,6 +110,22 @@
         <!-- Divider -->
         <span class="tb-divider"></span>
         
+        <!-- Shading Mode Menu -->
+        <div class="dropdown-wrapper">
+          <button id="tb-shading" class="tb-btn" title="Render & Shading Mode">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+          </button>
+          <div class="dropdown-content glass-panel">
+            <a href="#" class="shading-mode-item active" data-mode="default">Standard PBR</a>
+            <a href="#" class="shading-mode-item" data-mode="shaded-edges">Shaded + Feature Edges</a>
+            <a href="#" class="shading-mode-item" data-mode="wireframe">Wireframe Topology</a>
+            <a href="#" class="shading-mode-item" data-mode="xray">X-Ray / Translucent</a>
+            <a href="#" class="shading-mode-item" data-mode="clay">Studio Clay / MatCap</a>
+            <a href="#" class="shading-mode-item" data-mode="normals">Surface Normals</a>
+            <a href="#" class="shading-mode-item" data-mode="hidden-line">Hidden Line (CAD)</a>
+          </div>
+        </div>
+
         <!-- Lighting Preset Menu -->
         <div class="dropdown-wrapper">
           <button id="tb-light" class="tb-btn" title="Lighting Presets">
@@ -177,6 +193,7 @@
   <script type="module" src="js/viewer.js"></script>
   <script type="module" src="js/animation.js"></script>
   <script type="module" src="js/tree.js"></script>
+  <script type="module" src="js/tools/shading.js"></script>
   <script type="module" src="js/tools/measure.js"></script>
   <script type="module" src="js/tools/section.js"></script>
   <script type="module" src="js/tools/export.js"></script>

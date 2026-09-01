@@ -81,6 +81,12 @@ class OnboardingTour {
       else if (key === '4') {
         viewer.setViewOrientation('isometric');
       } 
+      else if (key === 'w') {
+        // Toggle Wireframe Mode
+        if (window.shadingInstance) {
+          window.shadingInstance.toggleWireframe();
+        }
+      }
       else if (key === 'g') {
         // Toggle Grid
         viewer.toggleGrid();
