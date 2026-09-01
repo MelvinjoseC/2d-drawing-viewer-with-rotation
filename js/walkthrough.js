@@ -126,6 +126,14 @@ class OnboardingTour {
           window.diagnosticsInstance.toggle();
         }
       }
+      else if (key === 't') {
+        // Cycle Themes
+        if (window.themeInstance) {
+          const keys = Object.keys(window.themeInstance.themes);
+          const nextIdx = (keys.indexOf(window.themeInstance.currentTheme) + 1) % keys.length;
+          window.themeInstance.applyTheme(keys[nextIdx]);
+        }
+      }
       else if (e.key === ' ') {
         // Play/Pause animations
         e.preventDefault(); // prevent page scroll
