@@ -110,6 +110,11 @@ class OnboardingTour {
         const btn = document.getElementById('tb-section');
         if (btn) btn.click();
       } 
+      else if (key === 'x') {
+        // Toggle Explode Assembly
+        const btn = document.getElementById('tb-explode');
+        if (btn) btn.click();
+      }
       else if (e.key === ' ') {
         // Play/Pause animations
         e.preventDefault(); // prevent page scroll
@@ -124,6 +129,10 @@ class OnboardingTour {
         const sectionBtn = document.getElementById('tb-section');
         if (sectionBtn && sectionBtn.classList.contains('active')) {
           sectionBtn.click();
+        }
+        const explodeBtn = document.getElementById('tb-explode');
+        if (explodeBtn && explodeBtn.classList.contains('active')) {
+          explodeBtn.click();
         }
       }
     });
