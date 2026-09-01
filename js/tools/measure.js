@@ -1,12 +1,12 @@
-// js/tools/measure.js
+﻿// js/tools/measure.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 
 class MeasurementTool {
   constructor() {
     this.isActive = false;
+    this.mode = 'distance'; // 'distance', 'angle', 'box'
     this.points = [];
-    this.line = null;
     this.markers = [];
     this.labels = [];
     this.measurementGroup = new THREE.Group();
@@ -23,26 +23,131 @@ class MeasurementTool {
   init() {
     viewer.scene.add(this.measurementGroup);
 
+    this.createUI();
+
     const btn = document.getElementById('tb-measure');
     if (btn) {
       btn.addEventListener('click', () => this.toggle());
     }
 
-    // Capture clicks & mouse moves in viewer container
     const container = viewer.container;
-    
     container.addEventListener('click', (e) => {
       if (!this.isActive) return;
-      this.handleCLick(e);
+      this.handleClick(e);
     });
 
     container.addEventListener('mousemove', (e) => {
-      if (!this.isActive || this.points.length !== 1) return;
+      if (!this.isActive) return;
       this.handleMouseMove(e);
     });
 
-    // Listen for model change to clear measurements
     window.addEventListener('model-loaded', () => this.clearAll());
+  }
+
+  createUI() {
+    const panel = document.createElement('div');
+    panel.id = 'measure-hud-panel';
+    panel.className = 'measure-hud-panel glass-panel hidden';
+    panel.innerHTML = `
+      <div class="measure-hud-header">
+        <span class="measure-hud-title">Precision Measurement</span>
+        <button id="measure-clear-btn" class="btn-chip" title="Clear Measurements">Clear</button>
+      </div>
+      <div class="measure-mode-tabs">
+        <button class="measure-tab active" data-mode="distance">📏 Distance</button>
+        <button class="measure-tab" data-mode="angle">📐 Angle (3-Pt)</button>
+        <button class="measure-tab" data-mode="box">📦 Bounding Box</button>
+      </div>
+      <div id="measure-instruction" class="measure-instruction">
+        Click 2 points on the surface to measure linear distance.
+      </div>
+    `;
+
+    const style = document.createElement('style');
+    style.textContent = `
+      .measure-hud-panel {
+        position: absolute;
+        bottom: 96px;
+        left: 24px;
+        z-index: 55;
+        padding: 14px 18px;
+        width: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        transition: opacity var(--transition-speed);
+      }
+      .measure-hud-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .measure-hud-title {
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        color: var(--accent-primary);
+        letter-spacing: 0.5px;
+      }
+      .measure-mode-tabs {
+        display: flex;
+        gap: 6px;
+      }
+      .measure-tab {
+        flex: 1;
+        padding: 6px 8px;
+        background: rgba(30, 41, 59, 0.5);
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        color: var(--text-secondary);
+        font-size: 0.75rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .measure-tab.active {
+        background: rgba(45, 212, 191, 0.2);
+        border-color: var(--accent-primary);
+        color: var(--text-primary);
+      }
+      .measure-instruction {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        line-height: 1.4;
+      }
+    `;
+    document.head.appendChild(style);
+    document.body.appendChild(panel);
+
+    this.hudPanel = panel;
+
+    // Tabs click
+    panel.querySelectorAll('.measure-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        panel.querySelectorAll('.measure-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        this.setMode(tab.dataset.mode);
+      });
+    });
+
+    panel.querySelector('#measure-clear-btn').addEventListener('click', () => {
+      this.clearAll();
+    });
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.points = [];
+    this.clearTemp();
+
+    const instr = this.hudPanel.querySelector('#measure-instruction');
+    if (mode === 'distance') {
+      instr.textContent = 'Click 2 points on the surface to measure 3D linear distance.';
+    } else if (mode === 'angle') {
+      instr.textContent = 'Click 3 points: Point 1 (Ray A), Point 2 (Vertex), and Point 3 (Ray B) to compute angle in degrees.';
+    } else if (mode === 'box') {
+      instr.textContent = 'Click any part of the model to compute overall / sub-assembly 3D bounding dimensions & volume.';
+    }
   }
 
   toggle() {
@@ -51,87 +156,88 @@ class MeasurementTool {
     if (btn) btn.classList.toggle('active', this.isActive);
     
     viewer.container.style.cursor = this.isActive ? 'crosshair' : 'default';
-    
-    // Disable orbit controls rotation when measuring to avoid panning issues
-    if (viewer.controls) {
-      // Keep zoom/pan active, but disable orbit rotation
-      viewer.controls.enableRotate = !this.isActive;
-    }
 
-    if (!this.isActive) {
+    if (this.isActive) {
+      this.hudPanel.classList.remove('hidden');
+    } else {
+      this.hudPanel.classList.add('hidden');
       this.clearTemp();
       this.points = [];
     }
   }
 
-  getIntersectionPoint(e) {
+  getIntersection(e) {
     const rect = viewer.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
     this.raycaster.setFromCamera(this.mouse, viewer.camera);
-    
     if (!viewer.currentModel) return null;
-    
-    // Intersect only with current model meshes
+
     const intersects = this.raycaster.intersectObjects(viewer.currentModel.children, true);
-    return intersects.length > 0 ? intersects[0].point : null;
+    return intersects.length > 0 ? intersects[0] : null;
   }
 
-  handleCLick(e) {
-    const point = this.getIntersectionPoint(e);
-    if (!point) return;
+  handleClick(e) {
+    const hit = this.getIntersection(e);
+    if (!hit) return;
 
-    if (this.points.length === 0) {
-      // 1. First Point Clicked
+    const point = hit.point;
+
+    if (this.mode === 'distance') {
+      if (this.points.length === 0) {
+        this.points.push(point);
+        this.addMarker(point);
+      } else if (this.points.length === 1) {
+        this.points.push(point);
+        this.addMarker(point);
+        this.createFinalDistanceMeasurement();
+        this.points = [];
+        this.clearTemp();
+      }
+    } else if (this.mode === 'angle') {
       this.points.push(point);
       this.addMarker(point);
-    } else if (this.points.length === 1) {
-      // 2. Second Point Clicked
-      this.points.push(point);
-      this.addMarker(point);
-      this.createFinalMeasurement();
-      
-      // Reset points list for next measurement, keeping ruler active
-      this.points = [];
-      this.clearTemp();
+
+      if (this.points.length === 3) {
+        this.createFinalAngleMeasurement();
+        this.points = [];
+        this.clearTemp();
+      }
+    } else if (this.mode === 'box') {
+      this.createBoundingBoxMeasurement(hit.object);
     }
   }
 
   handleMouseMove(e) {
-    const point = this.getIntersectionPoint(e);
-    if (!point) return;
+    const hit = this.getIntersection(e);
+    if (!hit) return;
 
-    const p1 = this.points[0];
-    const p2 = point;
+    const point = hit.point;
 
-    // Draw temporary connection line
-    if (this.tempLine) {
-      this.measurementGroup.remove(this.tempLine);
+    if (this.mode === 'distance' && this.points.length === 1) {
+      const p1 = this.points[0];
+      const p2 = point;
+
+      if (this.tempLine) this.measurementGroup.remove(this.tempLine);
+      const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
+      const mat = new THREE.LineDashedMaterial({ color: 0xa855f7, dashSize: 0.2, gapSize: 0.1 });
+      this.tempLine = new THREE.Line(geom, mat);
+      this.tempLine.computeLineDistances();
+      this.measurementGroup.add(this.tempLine);
+
+      if (this.tempLabel) this.measurementGroup.remove(this.tempLabel);
+      const dist = p1.distanceTo(p2);
+      const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+      this.tempLabel = this.createDistanceLabel(mid, `${dist.toFixed(3)} units`);
+      this.measurementGroup.add(this.tempLabel);
     }
-    const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
-    const mat = new THREE.LineDashedMaterial({
-      color: 0xa855f7, // purple indicator
-      dashSize: 0.2,
-      gapSize: 0.1
-    });
-    this.tempLine = new THREE.Line(geom, mat);
-    this.tempLine.computeLineDistances();
-    this.measurementGroup.add(this.tempLine);
-
-    // Update temporary label
-    if (this.tempLabel) {
-      this.measurementGroup.remove(this.tempLabel);
-    }
-    const distance = p1.distanceTo(p2);
-    const midPoint = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-    this.tempLabel = this.createDistanceLabel(midPoint, distance);
-    this.measurementGroup.add(this.tempLabel);
   }
 
   addMarker(position) {
-    const geom = new THREE.SphereGeometry(viewer.currentModel ? this.getModelScaleFactor() * 0.15 : 0.05, 16, 16);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xa855f7 });
+    const scale = this.getModelScaleFactor() * 0.15;
+    const geom = new THREE.SphereGeometry(scale, 16, 16);
+    const mat = new THREE.MeshBasicMaterial({ color: 0x2dd4bf });
     const sphere = new THREE.Mesh(geom, mat);
     sphere.position.copy(position);
     this.measurementGroup.add(sphere);
@@ -142,82 +248,102 @@ class MeasurementTool {
     if (!viewer.currentModel) return 1;
     const box = new THREE.Box3().setFromObject(viewer.currentModel);
     const size = box.getSize(new THREE.Vector3());
-    return Math.max(size.x, size.y, size.z) / 10;
+    return Math.max(size.x, size.y, size.z) / 10 || 1;
   }
 
-  createFinalMeasurement() {
+  createFinalDistanceMeasurement() {
     const p1 = this.points[0];
     const p2 = this.points[1];
     
-    // Draw solid line
     const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
-    const mat = new THREE.LineBasicMaterial({ color: 0xa855f7, linewidth: 2 });
-    const finalLine = new THREE.Line(geom, mat);
-    this.measurementGroup.add(finalLine);
+    const mat = new THREE.LineBasicMaterial({ color: 0x2dd4bf, linewidth: 2 });
+    const line = new THREE.Line(geom, mat);
+    this.measurementGroup.add(line);
 
-    // Draw final label
-    const distance = p1.distanceTo(p2);
-    const midPoint = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-    const finalLabel = this.createDistanceLabel(midPoint, distance, true);
-    this.measurementGroup.add(finalLabel);
-
-    this.labels.push(finalLabel);
+    const dist = p1.distanceTo(p2);
+    const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+    const label = this.createDistanceLabel(mid, `${dist.toFixed(3)} units`, true);
+    this.measurementGroup.add(label);
   }
 
-  createDistanceLabel(position, distance, isFinal = false) {
+  createFinalAngleMeasurement() {
+    const p1 = this.points[0];
+    const vertex = this.points[1];
+    const p2 = this.points[2];
+
+    const v1 = p1.clone().sub(vertex).normalize();
+    const v2 = p2.clone().sub(vertex).normalize();
+    const angleRad = v1.angleTo(v2);
+    const angleDeg = (angleRad * 180) / Math.PI;
+
+    // Draw ray lines from vertex
+    const lineGeom1 = new THREE.BufferGeometry().setFromPoints([vertex, p1]);
+    const lineGeom2 = new THREE.BufferGeometry().setFromPoints([vertex, p2]);
+    const lineMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2 });
+    this.measurementGroup.add(new THREE.Line(lineGeom1, lineMat));
+    this.measurementGroup.add(new THREE.Line(lineGeom2, lineMat));
+
+    // Label at vertex
+    const label = this.createDistanceLabel(vertex, `∠ ${angleDeg.toFixed(1)}°`, true);
+    this.measurementGroup.add(label);
+  }
+
+  createBoundingBoxMeasurement(object) {
+    const targetObj = object || viewer.currentModel;
+    if (!targetObj) return;
+
+    const box = new THREE.Box3().setFromObject(targetObj);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+
+    // Wireframe box helper
+    const boxGeom = new THREE.BoxGeometry(size.x, size.y, size.z);
+    const edges = new THREE.EdgesGeometry(boxGeom);
+    const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 }));
+    line.position.copy(center);
+    this.measurementGroup.add(line);
+
+    const vol = size.x * size.y * size.z;
+    const labelText = `Bounding: ${size.x.toFixed(2)} × ${size.y.toFixed(2)} × ${size.z.toFixed(2)} (Vol: ${vol.toFixed(1)})`;
+    const labelPos = center.clone();
+    labelPos.y += size.y / 2 + this.getModelScaleFactor() * 0.4;
+
+    const label = this.createDistanceLabel(labelPos, labelText, true);
+    this.measurementGroup.add(label);
+  }
+
+  createDistanceLabel(position, text, isFinal = false) {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 64;
+    canvas.width = 380;
+    canvas.height = 70;
     const ctx = canvas.getContext('2d');
 
-    // Draw background bubble
     ctx.fillStyle = isFinal ? 'rgba(15, 22, 33, 0.95)' : 'rgba(15, 22, 33, 0.7)';
-    ctx.strokeStyle = isFinal ? '#a855f7' : 'rgba(255, 255, 255, 0.3)';
-    ctx.lineWidth = 2;
-    this.roundRect(ctx, 4, 4, 248, 56, 12);
+    ctx.strokeStyle = isFinal ? '#2dd4bf' : 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 3;
+    
+    // Rounded rect
+    ctx.beginPath();
+    ctx.roundRect(4, 4, 372, 62, 12);
     ctx.fill();
     ctx.stroke();
 
-    // Draw distance text
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 20px Outfit, sans-serif';
+    ctx.font = 'bold 22px Outfit, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    
-    // Format distance unit based on size
-    let unit = 'units';
-    if (viewer.currentModel && viewer.currentModel.userData.units) {
-      unit = viewer.currentModel.userData.units;
-    }
-    const text = `${distance.toFixed(3)} ${unit}`;
-    ctx.fillText(text, 128, 32);
+    ctx.fillText(text, 190, 35);
 
     const texture = new THREE.CanvasTexture(canvas);
-    const mat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+    const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
     const sprite = new THREE.Sprite(mat);
     
-    const scale = this.getModelScaleFactor() * 0.8;
-    sprite.scale.set(scale * 2.5, scale * 0.625, 1);
+    const scale = this.getModelScaleFactor() * 0.9;
+    sprite.scale.set(scale * 3.8, scale * 0.7, 1);
     sprite.position.copy(position);
-    
-    // Nudge upward slightly to avoid overlapping connection line
     sprite.position.y += scale * 0.3;
 
     return sprite;
-  }
-
-  roundRect(ctx, x, y, width, height, radius) {
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + width - radius, y);
-    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-    ctx.lineTo(x + width, y + height - radius);
-    ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-    ctx.lineTo(x + radius, y + height);
-    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
   }
 
   clearTemp() {
@@ -232,9 +358,11 @@ class MeasurementTool {
   }
 
   clearAll() {
-    // Remove group children
     while (this.measurementGroup.children.length > 0) {
-      this.measurementGroup.remove(this.measurementGroup.children[0]);
+      const child = this.measurementGroup.children[0];
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+      this.measurementGroup.remove(child);
     }
     this.markers = [];
     this.labels = [];
@@ -243,4 +371,6 @@ class MeasurementTool {
   }
 }
 
-export default new MeasurementTool();
+const measurementInstance = new MeasurementTool();
+window.measurementInstance = measurementInstance;
+export default measurementInstance;
