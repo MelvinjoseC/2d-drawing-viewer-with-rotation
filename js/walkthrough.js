@@ -115,6 +115,11 @@ class OnboardingTour {
         const btn = document.getElementById('tb-explode');
         if (btn) btn.click();
       }
+      else if (key === 'a') {
+        // Toggle 3D Annotations
+        const btn = document.getElementById('tb-annotate');
+        if (btn) btn.click();
+      }
       else if (e.key === ' ') {
         // Play/Pause animations
         e.preventDefault(); // prevent page scroll
@@ -133,6 +138,10 @@ class OnboardingTour {
         const explodeBtn = document.getElementById('tb-explode');
         if (explodeBtn && explodeBtn.classList.contains('active')) {
           explodeBtn.click();
+        }
+        const annotBtn = document.getElementById('tb-annotate');
+        if (annotBtn && annotBtn.classList.contains('active')) {
+          annotBtn.click();
         }
       }
     });
