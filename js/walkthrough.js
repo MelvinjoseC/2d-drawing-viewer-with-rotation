@@ -120,6 +120,12 @@ class OnboardingTour {
         const btn = document.getElementById('tb-annotate');
         if (btn) btn.click();
       }
+      else if (key === 'f') {
+        // Toggle Performance Diagnostics HUD
+        if (window.diagnosticsInstance) {
+          window.diagnosticsInstance.toggle();
+        }
+      }
       else if (e.key === ' ') {
         // Play/Pause animations
         e.preventDefault(); // prevent page scroll
