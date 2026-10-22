@@ -1,4 +1,4 @@
-﻿// js/tools/samples.js
+// js/tools/samples.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 
@@ -24,6 +24,8 @@ class SampleModelsCatalog {
           <button class="sample-chip" data-sample="bracket">📐 Precision Bracket</button>
           <button class="sample-chip" data-sample="turbine">🌀 Turbine Impeller</button>
           <button class="sample-chip" data-sample="blueprint">🗺️ 2D Floorplan</button>
+          <button class="sample-chip" data-sample="cnc-profile">🛠️ 2D CNC Profile</button>
+          <button class="sample-chip" data-sample="flange">🔩 Pipe Flange</button>
         </div>
       `;
 
@@ -109,6 +111,17 @@ class SampleModelsCatalog {
           filename = 'Architectural_Floorplan_L1.dxf';
           sizeBytes = 1024 * 210;
           viewer.setCameraMode('orthographic');
+          break;
+        case 'cnc-profile':
+          modelGroup = this.generate2DCNCToolpath();
+          filename = 'CNC_Milling_Profile.dxf';
+          sizeBytes = 1024 * 160;
+          viewer.setCameraMode('orthographic');
+          break;
+        case 'flange':
+          modelGroup = this.generatePipeFlange();
+          filename = 'ANSI_Class150_Pipe_Flange.step';
+          sizeBytes = 1024 * 540;
           break;
         default:
           modelGroup = this.generatePrecisionBracket();
@@ -321,6 +334,104 @@ class SampleModelsCatalog {
       arcPts.push(new THREE.Vector3(-2 + Math.cos(th) * 2, 1 + Math.sin(th) * 2, 0));
     }
     group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), dimMat));
+
+    return group;
+  }
+
+  generate2DCNCToolpath() {
+    const group = new THREE.Group();
+    group.name = 'CNC Milling Toolpath Profile';
+
+    const cutMat = new THREE.LineBasicMaterial({ color: 0x2dd4bf, linewidth: 2 });
+    const rapidMat = new THREE.LineDashedMaterial({ color: 0xf43f5e, dashSize: 0.4, gapSize: 0.2 });
+    const pocketMat = new THREE.LineBasicMaterial({ color: 0xeab308 });
+
+    // Outer contour with rounded corners
+    const outerContour = [
+      new THREE.Vector3(-8, -5, 0),
+      new THREE.Vector3(6, -5, 0),
+      new THREE.Vector3(8, -3, 0),
+      new THREE.Vector3(8, 4, 0),
+      new THREE.Vector3(6, 6, 0),
+      new THREE.Vector3(-6, 6, 0),
+      new THREE.Vector3(-8, 4, 0),
+      new THREE.Vector3(-8, -5, 0)
+    ];
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(outerContour), cutMat));
+
+    // Inner circular pocket
+    const innerPocket = [];
+    for (let i = 0; i <= 32; i++) {
+      const th = (i / 32) * Math.PI * 2;
+      innerPocket.push(new THREE.Vector3(Math.cos(th) * 2.5, Math.sin(th) * 2.5, 0));
+    }
+    group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(innerPocket), pocketMat));
+
+    // Rapid G00 traversal path
+    const rapidPts = [
+      new THREE.Vector3(-12, -8, 0),
+      new THREE.Vector3(-8, -5, 0),
+      new THREE.Vector3(0, 0, 0)
+    ];
+    const rapidGeom = new THREE.BufferGeometry().setFromPoints(rapidPts);
+    const rapidLine = new THREE.Line(rapidGeom, rapidMat);
+    rapidLine.computeLineDistances();
+    group.add(rapidLine);
+
+    return group;
+  }
+
+  generatePipeFlange() {
+    const group = new THREE.Group();
+    group.name = 'Parametric Pipe Flange Assembly';
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      metalness: 0.85,
+      roughness: 0.25
+    });
+
+    const boltMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      metalness: 0.7,
+      roughness: 0.3
+    });
+
+    // Flange main body disk
+    const flangeGeom = new THREE.CylinderGeometry(7, 7, 1.2, 48);
+    const flangeBody = new THREE.Mesh(flangeGeom, steelMat);
+    flangeBody.name = 'Flange Disc';
+    group.add(flangeBody);
+
+    // Raised hub / weld neck
+    const hubGeom = new THREE.CylinderGeometry(4.2, 4.6, 2.5, 36);
+    const hub = new THREE.Mesh(hubGeom, steelMat);
+    hub.name = 'Weld Neck Hub';
+    hub.position.y = 1.85;
+    group.add(hub);
+
+    // Inner pipe bore (dark core)
+    const boreGeom = new THREE.CylinderGeometry(3, 3, 5.5, 36);
+    const boreMat = new THREE.MeshBasicMaterial({ color: 0x080c10 });
+    const bore = new THREE.Mesh(boreGeom, boreMat);
+    bore.name = 'Internal Pipe Bore';
+    bore.position.y = 1.0;
+    group.add(bore);
+
+    // 8 Peripheral Bolt Clearance Holes
+    const boltCount = 8;
+    const pcdRadius = 5.6; // Pitch circle diameter
+    for (let i = 0; i < boltCount; i++) {
+      const angle = (i / boltCount) * Math.PI * 2;
+      const bx = Math.cos(angle) * pcdRadius;
+      const bz = Math.sin(angle) * pcdRadius;
+
+      const boltGeom = new THREE.CylinderGeometry(0.5, 0.5, 2.2, 16);
+      const bolt = new THREE.Mesh(boltGeom, boltMat);
+      bolt.name = `Hex Bolt #${i + 1}`;
+      bolt.position.set(bx, 0.2, bz);
+      group.add(bolt);
+    }
 
     return group;
   }
