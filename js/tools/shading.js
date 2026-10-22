@@ -1,4 +1,4 @@
-﻿// js/tools/shading.js
+// js/tools/shading.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 
@@ -57,12 +57,26 @@ class ShadingManager {
     this.currentMode = mode;
     this.clearEdges();
 
+    const modelBox = new THREE.Box3().setFromObject(viewer.currentModel);
+    const minY = modelBox.min.y;
+    const maxY = modelBox.max.y;
+    const rangeY = Math.max(0.0001, maxY - minY);
+    this.updateElevationLegend(mode, minY, maxY);
+
     viewer.currentModel.traverse((child) => {
       if (!child.isMesh) return;
 
       // 1. Backup original material
       if (!child.userData.originalMaterial) {
         child.userData.originalMaterial = child.material;
+      }
+      if (!child.userData.originalGeometry) {
+        child.userData.originalGeometry = child.geometry;
+      }
+
+      // Restore original geometry if previous mode altered it
+      if (child.userData.originalGeometry && child.geometry !== child.userData.originalGeometry) {
+        child.geometry = child.userData.originalGeometry;
       }
 
       const origMat = child.userData.originalMaterial;
@@ -166,6 +180,38 @@ class ShadingManager {
           break;
         }
 
+        case 'elevation': {
+          child.visible = true;
+          if (child.geometry && child.geometry.attributes.position) {
+            const pos = child.geometry.attributes.position;
+            const count = pos.count;
+            const colors = new Float32Array(count * 3);
+            const color = new THREE.Color();
+            const worldPos = new THREE.Vector3();
+
+            for (let i = 0; i < count; i++) {
+              worldPos.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+              const t = Math.max(0, Math.min(1, (worldPos.y - minY) / rangeY));
+              color.setHSL((1 - t) * 0.66, 1.0, 0.5);
+              colors[i * 3] = color.r;
+              colors[i * 3 + 1] = color.g;
+              colors[i * 3 + 2] = color.b;
+            }
+
+            const elevGeom = child.geometry.clone();
+            elevGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            child.userData.tempElevationGeom = elevGeom;
+            child.geometry = elevGeom;
+            child.material = new THREE.MeshStandardMaterial({
+              vertexColors: true,
+              roughness: 0.35,
+              metalness: 0.1,
+              side: THREE.DoubleSide
+            });
+          }
+          break;
+        }
+
         case 'default':
         default: {
           child.visible = true;
@@ -174,6 +220,45 @@ class ShadingManager {
         }
       }
     });
+  }
+
+  updateElevationLegend(mode, minY, maxY) {
+    let legend = document.getElementById('elevation-legend');
+    if (mode === 'elevation') {
+      if (!legend) {
+        legend = document.createElement('div');
+        legend.id = 'elevation-legend';
+        legend.className = 'glass-panel';
+        legend.style.cssText = `
+          position: absolute;
+          top: 80px;
+          left: 340px;
+          z-index: 50;
+          padding: 10px 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          font-size: 0.75rem;
+          color: var(--text-primary);
+        `;
+        legend.innerHTML = `
+          <div style="font-weight: 600; color: var(--accent-primary);">Elevation Contour (Y)</div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span id="elev-max-lbl" style="min-width: 45px; text-align: right;">+0.0</span>
+            <div style="width: 140px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #3b82f6, #10b981, #eab308, #ef4444); border: 1px solid rgba(255,255,255,0.2);"></div>
+            <span id="elev-min-lbl" style="min-width: 45px;">-0.0</span>
+          </div>
+        `;
+        viewer.container.appendChild(legend);
+      }
+      legend.style.display = 'flex';
+      const maxLbl = document.getElementById('elev-max-lbl');
+      const minLbl = document.getElementById('elev-min-lbl');
+      if (maxLbl) maxLbl.textContent = maxY.toFixed(2);
+      if (minLbl) minLbl.textContent = minY.toFixed(2);
+    } else if (legend) {
+      legend.style.display = 'none';
+    }
   }
 
   toggleWireframe() {
