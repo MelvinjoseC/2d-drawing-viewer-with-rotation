@@ -275,6 +275,83 @@ class HierarchyExplorer {
       this.inspector.appendChild(lbl);
       this.inspector.appendChild(val);
     });
+
+    // Material overrides for Mesh elements
+    if (object.isMesh && object.material) {
+      const mat = Array.isArray(object.material) ? object.material[0] : object.material;
+      if (!object.userData.savedColor && mat.color) {
+        object.userData.savedColor = '#' + mat.color.getHexString();
+        object.userData.savedOpacity = mat.opacity !== undefined ? mat.opacity : 1.0;
+      }
+
+      const matControls = document.createElement('div');
+      matControls.className = 'inspector-mat-override';
+      matControls.style.cssText = 'grid-column: 1 / -1; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px;';
+      matControls.innerHTML = `
+        <div style="font-size: 0.8rem; font-weight: 600; color: var(--accent-primary);">Material Customization</div>
+        <div style="display: flex; align-items: center; justify-content: space-between;">
+          <span class="info-label">Color:</span>
+          <input type="color" id="prop-part-color" value="${mat.color ? '#' + mat.color.getHexString() : '#ffffff'}" style="width: 40px; height: 24px; border: none; cursor: pointer; border-radius: 4px; background: transparent;">
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.75rem;">
+            <span class="info-label">Opacity:</span>
+            <span id="prop-opacity-val">${(mat.opacity !== undefined ? mat.opacity : 1.0).toFixed(2)}</span>
+          </div>
+          <input type="range" id="prop-part-opacity" min="0.05" max="1" step="0.05" value="${mat.opacity !== undefined ? mat.opacity : 1.0}" class="timeline-slider">
+        </div>
+        <button id="prop-reset-mat" class="btn-chip" style="margin-top: 4px; font-size: 0.75rem;">Reset Material</button>
+      `;
+
+      this.inspector.appendChild(matControls);
+
+      const colorInp = matControls.querySelector('#prop-part-color');
+      if (colorInp) {
+        colorInp.addEventListener('input', (e) => {
+          const hex = e.target.value;
+          const applyCol = (m) => { if (m.color) m.color.set(hex); };
+          if (Array.isArray(object.material)) object.material.forEach(applyCol);
+          else applyCol(object.material);
+        });
+      }
+
+      const opacInp = matControls.querySelector('#prop-part-opacity');
+      const opacVal = matControls.querySelector('#prop-opacity-val');
+      if (opacInp) {
+        opacInp.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          if (opacVal) opacVal.textContent = val.toFixed(2);
+          const applyOpac = (m) => {
+            m.transparent = val < 1.0;
+            m.opacity = val;
+            m.needsUpdate = true;
+          };
+          if (Array.isArray(object.material)) object.material.forEach(applyOpac);
+          else applyOpac(object.material);
+        });
+      }
+
+      const resetBtn = matControls.querySelector('#prop-reset-mat');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          if (object.userData.savedColor) {
+            const hex = object.userData.savedColor;
+            const opac = object.userData.savedOpacity || 1.0;
+            const apply = (m) => {
+              if (m.color) m.color.set(hex);
+              m.opacity = opac;
+              m.transparent = opac < 1.0;
+              m.needsUpdate = true;
+            };
+            if (Array.isArray(object.material)) object.material.forEach(apply);
+            else apply(object.material);
+            if (colorInp) colorInp.value = hex;
+            if (opacInp) opacInp.value = opac;
+            if (opacVal) opacVal.textContent = opac.toFixed(2);
+          }
+        });
+      }
+    }
   }
 
   filterTree(query) {
