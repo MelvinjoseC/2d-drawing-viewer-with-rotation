@@ -342,6 +342,8 @@ class CADViewer {
 
     const rotCcwBtn = document.getElementById('tb-rot-ccw');
     const rotCwBtn = document.getElementById('tb-rot-cw');
+    const flipHBtn = document.getElementById('tb-flip-h');
+    const flipVBtn = document.getElementById('tb-flip-v');
     const viewPresetLinks = document.querySelectorAll('.view-preset-item');
 
     if (rotCcwBtn) {
@@ -353,6 +355,18 @@ class CADViewer {
     if (rotCwBtn) {
       rotCwBtn.addEventListener('click', () => {
         this.rotateView2D(90);
+      });
+    }
+
+    if (flipHBtn) {
+      flipHBtn.addEventListener('click', () => {
+        this.flipHorizontal();
+      });
+    }
+
+    if (flipVBtn) {
+      flipVBtn.addEventListener('click', () => {
+        this.flipVertical();
       });
     }
 
@@ -646,6 +660,32 @@ class CADViewer {
     const targetPos = currentTarget.clone().add(offset);
 
     this.animateCamera(targetPos, currentTarget, newUp, 300);
+  }
+
+  /**
+   * Flip view horizontally (mirror left-to-right inversion across vertical screen axis)
+   */
+  flipHorizontal() {
+    const target = this.controls.target.clone();
+    const offset = this.camera.position.clone().sub(target);
+    offset.applyAxisAngle(this.camera.up, Math.PI);
+    const targetPos = target.clone().add(offset);
+    this.animateCamera(targetPos, target, this.camera.up.clone(), 350);
+  }
+
+  /**
+   * Flip view vertically (mirror top-to-bottom inversion)
+   */
+  flipVertical() {
+    const target = this.controls.target.clone();
+    const viewDir = new THREE.Vector3();
+    this.camera.getWorldDirection(viewDir);
+    const right = new THREE.Vector3().crossVectors(viewDir, this.camera.up).normalize();
+    const offset = this.camera.position.clone().sub(target);
+    offset.applyAxisAngle(right, Math.PI);
+    const targetPos = target.clone().add(offset);
+    const newUp = this.camera.up.clone().negate();
+    this.animateCamera(targetPos, target, newUp, 350);
   }
 
   /**
