@@ -57,10 +57,14 @@ class MeasurementTool {
         <button class="measure-tab active" data-mode="distance">📏 Distance</button>
         <button class="measure-tab" data-mode="angle">📐 Angle (3-Pt)</button>
         <button class="measure-tab" data-mode="circle">⭕ Circle / Arc</button>
+        <button class="measure-tab" data-mode="area">⬡ Area (Poly)</button>
         <button class="measure-tab" data-mode="box">📦 Bounding Box</button>
       </div>
       <div id="measure-instruction" class="measure-instruction">
         Click 2 points on the surface to measure linear distance.
+      </div>
+      <div id="measure-poly-action" class="measure-poly-action hidden" style="display: flex; gap: 8px;">
+        <button id="measure-finish-poly-btn" class="btn-chip" style="background: rgba(45, 212, 191, 0.25); color: var(--accent-primary); width: 100%;">Complete Polygon</button>
       </div>
     `;
 
@@ -134,12 +138,28 @@ class MeasurementTool {
     panel.querySelector('#measure-clear-btn').addEventListener('click', () => {
       this.clearAll();
     });
+
+    const finishBtn = panel.querySelector('#measure-finish-poly-btn');
+    if (finishBtn) {
+      finishBtn.addEventListener('click', () => {
+        if (this.points.length >= 3) {
+          this.createFinalPolygonAreaMeasurement();
+          this.points = [];
+          this.clearTemp();
+        } else {
+          alert('A polygon requires at least 3 points.');
+        }
+      });
+    }
   }
 
   setMode(mode) {
     this.mode = mode;
     this.points = [];
     this.clearTemp();
+
+    const polyAction = this.hudPanel.querySelector('#measure-poly-action');
+    if (polyAction) polyAction.classList.toggle('hidden', mode !== 'area');
 
     const instr = this.hudPanel.querySelector('#measure-instruction');
     if (mode === 'distance') {
@@ -148,6 +168,8 @@ class MeasurementTool {
       instr.textContent = 'Click 3 points: Point 1 (Ray A), Point 2 (Vertex), and Point 3 (Ray B) to compute angle in degrees.';
     } else if (mode === 'circle') {
       instr.textContent = 'Click 3 points along circle or hole circumference to compute radius & diameter.';
+    } else if (mode === 'area') {
+      instr.textContent = 'Click 3 or more vertices on surface. Click "Complete Polygon" when done to calculate planar area & perimeter.';
     } else if (mode === 'box') {
       instr.textContent = 'Click any part of the model to compute overall / sub-assembly 3D bounding dimensions & volume.';
     }
@@ -216,6 +238,11 @@ class MeasurementTool {
         this.points = [];
         this.clearTemp();
       }
+    } else if (this.mode === 'area') {
+      this.points.push(point);
+      this.addMarker(point);
+      const instr = this.hudPanel.querySelector('#measure-instruction');
+      if (instr) instr.textContent = `Polygon: ${this.points.length} vertices selected. Click 'Complete Polygon' when done.`;
     } else if (this.mode === 'box') {
       this.createBoundingBoxMeasurement(hit.object);
     }
@@ -385,6 +412,65 @@ class MeasurementTool {
 
     const labelText = `Ø: ${circle.diameter.toFixed(3)} | R: ${circle.radius.toFixed(3)}`;
     const label = this.createDistanceLabel(circle.center, labelText, true);
+    this.measurementGroup.add(label);
+  }
+
+  calculatePolygonAreaAndPerimeter(pts) {
+    const n = pts.length;
+    if (n < 3) return { area: 0, perimeter: 0 };
+    let areaVec = new THREE.Vector3(0, 0, 0);
+    let perimeter = 0;
+    for (let i = 0; i < n; i++) {
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const cross = new THREE.Vector3().crossVectors(p1, p2);
+      areaVec.add(cross);
+      perimeter += p1.distanceTo(p2);
+    }
+    const area = areaVec.length() * 0.5;
+    return { area, perimeter, normal: areaVec.normalize() };
+  }
+
+  createFinalPolygonAreaMeasurement() {
+    if (this.points.length < 3) return;
+    const { area, perimeter } = this.calculatePolygonAreaAndPerimeter(this.points);
+
+    // Draw boundary line loop
+    const pts = [...this.points, this.points[0]];
+    const loopGeom = new THREE.BufferGeometry().setFromPoints(pts);
+    const line = new THREE.Line(loopGeom, new THREE.LineBasicMaterial({ color: 0x2dd4bf, linewidth: 2 }));
+    this.measurementGroup.add(line);
+
+    // Draw translucent polygon fill
+    const triPositions = [];
+    const p0 = this.points[0];
+    for (let i = 1; i < this.points.length - 1; i++) {
+      const p1 = this.points[i];
+      const p2 = this.points[i + 1];
+      triPositions.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+    }
+    const fillGeom = new THREE.BufferGeometry();
+    fillGeom.setAttribute('position', new THREE.Float32BufferAttribute(triPositions, 3));
+    fillGeom.computeVertexNormals();
+    const fillMesh = new THREE.Mesh(
+      fillGeom,
+      new THREE.MeshBasicMaterial({
+        color: 0x2dd4bf,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      })
+    );
+    this.measurementGroup.add(fillMesh);
+
+    // Centroid for label
+    const centroid = new THREE.Vector3();
+    this.points.forEach(p => centroid.add(p));
+    centroid.divideScalar(this.points.length);
+
+    const labelText = `Area: ${area.toFixed(3)} sq | Perim: ${perimeter.toFixed(3)}`;
+    const label = this.createDistanceLabel(centroid, labelText, true);
     this.measurementGroup.add(label);
   }
 
