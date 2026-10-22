@@ -87,6 +87,26 @@ class CADViewer {
     // 9. Event Listeners
     window.addEventListener('resize', () => this.onWindowResize());
     
+    // WebGL Context Loss & Recovery safeguards
+    this.isContextLost = false;
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      console.warn('WebGL context lost. Halting render loop and awaiting GPU restoration.');
+      this.isContextLost = true;
+      this.showLoader('GPU Reset', 'WebGL context lost. Restoring graphics pipeline...');
+    });
+
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      console.info('WebGL context successfully restored.');
+      this.isContextLost = false;
+      this.hideLoader();
+      this.setupLighting();
+      this.setupHelpers();
+      if (this.currentModel) {
+        this.fitToView(this.currentModel);
+      }
+    });
+
     // 10. Start Render Loop
     this.animate();
   }
@@ -173,13 +193,18 @@ class CADViewer {
     if (this.currentModel) {
       this.scene.remove(this.currentModel);
       this.currentModel.traverse((child) => {
-        if (child.isMesh) {
+        if (child.geometry) {
           child.geometry.dispose();
-          if (Array.isArray(child.material)) {
-            child.material.forEach(m => m.dispose());
-          } else {
-            child.material.dispose();
-          }
+        }
+        if (child.material) {
+          const disposeMat = (m) => {
+            ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'alphaMap', 'aoMap'].forEach(texKey => {
+              if (m[texKey]) m[texKey].dispose();
+            });
+            m.dispose();
+          };
+          if (Array.isArray(child.material)) child.material.forEach(disposeMat);
+          else disposeMat(child.material);
         }
       });
       this.currentModel = null;
@@ -762,6 +787,7 @@ class CADViewer {
 
   animate() {
     requestAnimationFrame(() => this.animate());
+    if (this.isContextLost) return;
     
     const delta = this.clock.getDelta();
     
