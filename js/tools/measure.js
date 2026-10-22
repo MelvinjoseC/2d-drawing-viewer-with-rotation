@@ -1,4 +1,4 @@
-﻿// js/tools/measure.js
+// js/tools/measure.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 
@@ -56,6 +56,7 @@ class MeasurementTool {
       <div class="measure-mode-tabs">
         <button class="measure-tab active" data-mode="distance">📏 Distance</button>
         <button class="measure-tab" data-mode="angle">📐 Angle (3-Pt)</button>
+        <button class="measure-tab" data-mode="circle">⭕ Circle / Arc</button>
         <button class="measure-tab" data-mode="box">📦 Bounding Box</button>
       </div>
       <div id="measure-instruction" class="measure-instruction">
@@ -145,6 +146,8 @@ class MeasurementTool {
       instr.textContent = 'Click 2 points on the surface to measure 3D linear distance.';
     } else if (mode === 'angle') {
       instr.textContent = 'Click 3 points: Point 1 (Ray A), Point 2 (Vertex), and Point 3 (Ray B) to compute angle in degrees.';
+    } else if (mode === 'circle') {
+      instr.textContent = 'Click 3 points along circle or hole circumference to compute radius & diameter.';
     } else if (mode === 'box') {
       instr.textContent = 'Click any part of the model to compute overall / sub-assembly 3D bounding dimensions & volume.';
     }
@@ -201,6 +204,15 @@ class MeasurementTool {
 
       if (this.points.length === 3) {
         this.createFinalAngleMeasurement();
+        this.points = [];
+        this.clearTemp();
+      }
+    } else if (this.mode === 'circle') {
+      this.points.push(point);
+      this.addMarker(point);
+
+      if (this.points.length === 3) {
+        this.createFinalCircleMeasurement();
         this.points = [];
         this.clearTemp();
       }
@@ -309,6 +321,70 @@ class MeasurementTool {
     labelPos.y += size.y / 2 + this.getModelScaleFactor() * 0.4;
 
     const label = this.createDistanceLabel(labelPos, labelText, true);
+    this.measurementGroup.add(label);
+  }
+
+  calculateCircleFrom3Points(p1, p2, p3) {
+    const v1 = new THREE.Vector3().subVectors(p2, p1);
+    const v2 = new THREE.Vector3().subVectors(p3, p1);
+    const normal = new THREE.Vector3().crossVectors(v1, v2);
+    const normalLenSq = normal.lengthSq();
+    if (normalLenSq < 1e-9) return null;
+
+    const v1LenSq = v1.lengthSq();
+    const v2LenSq = v2.lengthSq();
+
+    const term1 = new THREE.Vector3().crossVectors(v2, normal).multiplyScalar(v1LenSq);
+    const term2 = new THREE.Vector3().crossVectors(normal, v1).multiplyScalar(v2LenSq);
+    const offset = new THREE.Vector3().addVectors(term1, term2).divideScalar(2 * normalLenSq);
+
+    const center = new THREE.Vector3().addVectors(p1, offset);
+    const radius = center.distanceTo(p1);
+    const diameter = radius * 2;
+    const circumference = 2 * Math.PI * radius;
+
+    return { center, radius, diameter, circumference, normal: normal.normalize() };
+  }
+
+  createFinalCircleMeasurement() {
+    if (this.points.length < 3) return;
+    const circle = this.calculateCircleFrom3Points(this.points[0], this.points[1], this.points[2]);
+    if (!circle) {
+      alert('Points are collinear; cannot fit a circular arc.');
+      return;
+    }
+
+    const segments = 64;
+    const points = [];
+    const basisU = new THREE.Vector3();
+    if (Math.abs(circle.normal.y) < 0.9) {
+      basisU.crossVectors(circle.normal, new THREE.Vector3(0, 1, 0)).normalize();
+    } else {
+      basisU.crossVectors(circle.normal, new THREE.Vector3(1, 0, 0)).normalize();
+    }
+    const basisV = new THREE.Vector3().crossVectors(circle.normal, basisU).normalize();
+
+    for (let i = 0; i <= segments; i++) {
+      const theta = (i / segments) * Math.PI * 2;
+      const pt = circle.center.clone()
+        .addScaledVector(basisU, Math.cos(theta) * circle.radius)
+        .addScaledVector(basisV, Math.sin(theta) * circle.radius);
+      points.push(pt);
+    }
+
+    const circleGeom = new THREE.BufferGeometry().setFromPoints(points);
+    const circleLine = new THREE.Line(circleGeom, new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 2 }));
+    this.measurementGroup.add(circleLine);
+
+    const centerMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(this.getModelScaleFactor() * 0.1, 8, 8),
+      new THREE.MeshBasicMaterial({ color: 0xa855f7 })
+    );
+    centerMarker.position.copy(circle.center);
+    this.measurementGroup.add(centerMarker);
+
+    const labelText = `Ø: ${circle.diameter.toFixed(3)} | R: ${circle.radius.toFixed(3)}`;
+    const label = this.createDistanceLabel(circle.center, labelText, true);
     this.measurementGroup.add(label);
   }
 
