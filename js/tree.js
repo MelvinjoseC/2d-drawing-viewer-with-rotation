@@ -31,6 +31,27 @@ class HierarchyExplorer {
       const object = e.detail.object;
       this.selectObjectFromViewer(object);
     });
+
+    const searchInput = document.getElementById('tree-search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        this.filterTree(e.target.value.trim().toLowerCase());
+      });
+    }
+
+    const isolateBtn = document.getElementById('tree-isolate-btn');
+    if (isolateBtn) {
+      isolateBtn.addEventListener('click', () => {
+        this.isolateSelected();
+      });
+    }
+
+    const showAllBtn = document.getElementById('tree-showall-btn');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', () => {
+        this.showAllParts();
+      });
+    }
   }
 
   formatBytes(bytes) {
@@ -90,9 +111,20 @@ class HierarchyExplorer {
     content.innerHTML = `
       ${iconSvg}
       <span class="node-name">${object.name || object.type || 'Object'}</span>
+      <button class="node-vis-btn" title="Toggle Part Visibility" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; margin-left:auto; font-size: 0.85rem; padding: 2px 4px;">👁️</button>
     `;
 
     li.appendChild(content);
+
+    const visBtn = content.querySelector('.node-vis-btn');
+    if (visBtn) {
+      visBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        object.visible = !object.visible;
+        visBtn.style.opacity = object.visible ? '1.0' : '0.3';
+        content.classList.toggle('node-dimmed', !object.visible);
+      });
+    }
 
     // Node Selection Click
     content.addEventListener('click', (e) => {
@@ -242,6 +274,75 @@ class HierarchyExplorer {
       
       this.inspector.appendChild(lbl);
       this.inspector.appendChild(val);
+    });
+  }
+
+  filterTree(query) {
+    const allNodes = this.treeRoot.querySelectorAll('li.tree-node');
+    if (!query) {
+      allNodes.forEach(n => n.style.display = '');
+      return;
+    }
+
+    allNodes.forEach(node => {
+      const nameEl = node.querySelector('.node-name');
+      const text = nameEl ? nameEl.textContent.toLowerCase() : '';
+      if (text.includes(query)) {
+        node.style.display = '';
+        // Unhide parents
+        let parent = node.parentElement;
+        while (parent && parent !== this.treeRoot) {
+          if (parent.tagName === 'LI') parent.style.display = '';
+          parent = parent.parentElement;
+        }
+      } else {
+        // Only hide if none of its children matched
+        const hasMatchingChild = node.querySelector(`.node-name`);
+        node.style.display = 'none';
+      }
+    });
+
+    // Re-ensure matched children have visible parents
+    allNodes.forEach(node => {
+      const nameEl = node.querySelector('.node-name');
+      if (nameEl && nameEl.textContent.toLowerCase().includes(query)) {
+        let p = node;
+        while (p && p !== this.treeRoot) {
+          p.style.display = '';
+          p = p.parentElement;
+        }
+      }
+    });
+  }
+
+  isolateSelected() {
+    if (!this.selectedObject || !viewer.currentModel) {
+      alert('Please select an object in the tree or viewport first.');
+      return;
+    }
+
+    const targetUuid = this.selectedObject.uuid;
+    viewer.currentModel.traverse((child) => {
+      if (child.isMesh) {
+        child.visible = (child.uuid === targetUuid || child === this.selectedObject);
+      }
+    });
+
+    // Update eye icons in tree
+    this.treeRoot.querySelectorAll('.tree-node').forEach(li => {
+      const isSelected = li.dataset.uuid === targetUuid;
+      const visBtn = li.querySelector('.node-vis-btn');
+      if (visBtn) visBtn.style.opacity = isSelected ? '1.0' : '0.3';
+    });
+  }
+
+  showAllParts() {
+    if (!viewer.currentModel) return;
+    viewer.currentModel.traverse((child) => {
+      if (child.isMesh) child.visible = true;
+    });
+    this.treeRoot.querySelectorAll('.node-vis-btn').forEach(btn => {
+      btn.style.opacity = '1.0';
     });
   }
 }
