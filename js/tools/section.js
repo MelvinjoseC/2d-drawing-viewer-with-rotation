@@ -6,16 +6,20 @@ class SectionTool {
   constructor() {
     this.isActive = false;
     this.uiContainer = null;
-    this.clipPlane = null;
-    
-    this.activeAxis = 'z'; // default Z clipping
-    this.clipOffset = 0.0;
-    this.bounds = { min: -10, max: 10 };
+    this.planesState = {
+      x: { enabled: false, offsetRatio: 0, invert: false },
+      y: { enabled: false, offsetRatio: 0, invert: false },
+      z: { enabled: true, offsetRatio: 0, invert: false }
+    };
+    this.helpersGroup = new THREE.Group();
+    this.helpersGroup.name = 'sectionHelpersGroup';
 
     this.init();
   }
 
   init() {
+    viewer.scene.add(this.helpersGroup);
+
     const btn = document.getElementById('tb-section');
     if (btn) {
       btn.addEventListener('click', () => this.toggle());
@@ -23,7 +27,6 @@ class SectionTool {
 
     this.createUI();
 
-    // Reset clipping when a new model is loaded
     window.addEventListener('model-loaded', (e) => {
       this.resetClippingBounds(e.detail.object);
     });
@@ -34,21 +37,36 @@ class SectionTool {
     panel.id = 'section-panel';
     panel.className = 'section-panel glass-panel hidden';
     panel.innerHTML = `
-      <div class="section-title">Section Plane Cutting</div>
+      <div class="section-title">Tri-Axial Section Clipping</div>
       
-      <div class="axis-select">
-        <label><input type="radio" name="clip-axis" value="x"> X-Axis</label>
-        <label><input type="radio" name="clip-axis" value="y"> Y-Axis</label>
-        <label><input type="radio" name="clip-axis" value="z" checked> Z-Axis</label>
+      <!-- Axis X -->
+      <div class="axis-control-block">
+        <div class="axis-row-header">
+          <label><input type="checkbox" id="clip-enable-x"> <strong>X-Plane</strong></label>
+          <label class="flip-label"><input type="checkbox" id="clip-flip-x"> Invert</label>
+        </div>
+        <input type="range" id="clip-slider-x" min="-100" max="100" value="0" class="clip-slider" disabled>
       </div>
 
-      <div class="slider-container">
-        <span class="slider-label">Plane Position:</span>
-        <input type="range" id="clip-slider" min="-100" max="100" value="0" class="clip-slider">
+      <!-- Axis Y -->
+      <div class="axis-control-block">
+        <div class="axis-row-header">
+          <label><input type="checkbox" id="clip-enable-y"> <strong>Y-Plane</strong></label>
+          <label class="flip-label"><input type="checkbox" id="clip-flip-y"> Invert</label>
+        </div>
+        <input type="range" id="clip-slider-y" min="-100" max="100" value="0" class="clip-slider" disabled>
+      </div>
+
+      <!-- Axis Z -->
+      <div class="axis-control-block">
+        <div class="axis-row-header">
+          <label><input type="checkbox" id="clip-enable-z" checked> <strong>Z-Plane</strong></label>
+          <label class="flip-label"><input type="checkbox" id="clip-flip-z"> Invert</label>
+        </div>
+        <input type="range" id="clip-slider-z" min="-100" max="100" value="0" class="clip-slider">
       </div>
     `;
-    
-    // Inject stylesheet specifically for section plane panel
+
     const style = document.createElement('style');
     style.textContent = `
       .section-panel {
@@ -57,51 +75,59 @@ class SectionTool {
         right: 24px;
         z-index: 55;
         padding: 16px 20px;
-        width: 280px;
+        width: 290px;
         display: flex;
         flex-direction: column;
         gap: 12px;
         transition: opacity var(--transition-speed);
       }
       .section-title {
-        font-size: 0.9rem;
+        font-size: 0.85rem;
         font-weight: 600;
         text-transform: uppercase;
         color: var(--accent-primary);
         letter-spacing: 0.5px;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 6px;
       }
-      .axis-select {
-        display: flex;
-        justify-content: space-between;
-        font-size: 0.85rem;
-      }
-      .axis-select label {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        cursor: pointer;
-      }
-      .axis-select input {
-        accent-color: var(--accent-primary);
-      }
-      .slider-container {
+      .axis-control-block {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.03);
+        padding: 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
       }
-      .slider-label {
-        font-size: 0.8rem;
-        color: var(--text-secondary);
+      .axis-row-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.82rem;
+      }
+      .axis-row-header label {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
+      .flip-label {
+        font-size: 0.75rem;
+        color: var(--text-muted);
       }
       .clip-slider {
         width: 100%;
         -webkit-appearance: none;
         appearance: none;
         background: rgba(255, 255, 255, 0.08);
-        height: 6px;
+        height: 5px;
         border-radius: 3px;
         outline: none;
         cursor: pointer;
+      }
+      .clip-slider:disabled {
+        opacity: 0.3;
+        cursor: not-allowed;
       }
       .clip-slider::-webkit-slider-thumb {
         -webkit-appearance: none;
@@ -111,29 +137,41 @@ class SectionTool {
         border-radius: 50%;
         background: var(--accent-primary);
         cursor: pointer;
-        box-shadow: 0 0 6px var(--glow-color);
       }
     `;
-    
-    document.head.appendChild(style);
-    document.body.appendChild(panel);
 
+    document.head.appendChild(style);
+    viewer.container.appendChild(panel);
     this.uiContainer = panel;
 
-    // Bind UI events
-    panel.querySelectorAll('input[name="clip-axis"]').forEach((radio) => {
-      radio.addEventListener('change', (e) => {
-        this.activeAxis = e.target.value;
-        this.updateClippingPlane();
-      });
-    });
+    // Bind Axis controls
+    ['x', 'y', 'z'].forEach(axis => {
+      const enableCb = panel.querySelector(`#clip-enable-${axis}`);
+      const flipCb = panel.querySelector(`#clip-flip-${axis}`);
+      const slider = panel.querySelector(`#clip-slider-${axis}`);
 
-    const slider = panel.querySelector('#clip-slider');
-    slider.addEventListener('input', (e) => {
-      const val = parseFloat(e.target.value); // -100 to 100 range
-      const ratio = (val + 100) / 200; // 0 to 1
-      this.clipOffset = this.bounds.min + ratio * (this.bounds.max - this.bounds.min);
-      this.updateClippingPlane();
+      if (enableCb) {
+        enableCb.addEventListener('change', (e) => {
+          this.planesState[axis].enabled = e.target.checked;
+          if (slider) slider.disabled = !e.target.checked;
+          this.updateClippingPlanes();
+        });
+      }
+
+      if (flipCb) {
+        flipCb.addEventListener('change', (e) => {
+          this.planesState[axis].invert = e.target.checked;
+          this.updateClippingPlanes();
+        });
+      }
+
+      if (slider) {
+        slider.addEventListener('input', (e) => {
+          const val = parseFloat(e.target.value);
+          this.planesState[axis].offsetRatio = val / 100; // -1 to 1
+          this.updateClippingPlanes();
+        });
+      }
     });
   }
 
@@ -141,15 +179,15 @@ class SectionTool {
     this.isActive = !this.isActive;
     const btn = document.getElementById('tb-section');
     if (btn) btn.classList.toggle('active', this.isActive);
-    
+
     if (this.isActive) {
       this.uiContainer.classList.remove('hidden');
       viewer.renderer.localClippingEnabled = true;
-      this.updateClippingPlane();
+      this.updateClippingPlanes();
     } else {
       this.uiContainer.classList.add('hidden');
-      // Clear clipping planes
       viewer.renderer.clippingPlanes = [];
+      this.clearHelpers();
       viewer.scene.traverse((child) => {
         if (child.isMesh && child.material) {
           if (Array.isArray(child.material)) {
@@ -162,72 +200,78 @@ class SectionTool {
     }
   }
 
+  clearHelpers() {
+    while (this.helpersGroup.children.length > 0) {
+      const c = this.helpersGroup.children[0];
+      if (c.geometry) c.geometry.dispose();
+      if (c.material) c.material.dispose();
+      this.helpersGroup.remove(c);
+    }
+  }
+
   resetClippingBounds(object) {
     if (!object) return;
-    const box = new THREE.Box3().setFromObject(object);
-    
-    // Default to active axis bounds
-    this.updateBounds(box);
-    
-    // Set offset to middle of model
-    this.clipOffset = (this.bounds.min + this.bounds.max) / 2;
-    const slider = this.uiContainer.querySelector('#clip-slider');
-    if (slider) slider.value = 0; // reset slider to center
+    this.planesState.x.offsetRatio = 0;
+    this.planesState.y.offsetRatio = 0;
+    this.planesState.z.offsetRatio = 0;
+
+    ['x', 'y', 'z'].forEach(axis => {
+      const slider = this.uiContainer.querySelector(`#clip-slider-${axis}`);
+      if (slider) slider.value = 0;
+    });
 
     if (this.isActive) {
-      this.updateClippingPlane();
+      this.updateClippingPlanes();
     }
   }
 
-  updateBounds(box) {
-    if (this.activeAxis === 'x') {
-      this.bounds = { min: box.min.x, max: box.max.x };
-    } else if (this.activeAxis === 'y') {
-      this.bounds = { min: box.min.y, max: box.max.y };
-    } else {
-      this.bounds = { min: box.min.z, max: box.max.z };
-    }
-  }
+  updateClippingPlanes() {
+    if (!this.isActive || !viewer.currentModel) return;
 
-  updateClippingPlane() {
-    if (!this.isActive) return;
+    this.clearHelpers();
+    const box = new THREE.Box3().setFromObject(viewer.currentModel);
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const maxDim = Math.max(size.x, size.y, size.z);
 
-    // Redetermine bounds from model bounding box to adjust range
-    if (viewer.currentModel) {
-      const box = new THREE.Box3().setFromObject(viewer.currentModel);
-      this.updateBounds(box);
-    }
+    const activePlanes = [];
 
-    let normal;
-    if (this.activeAxis === 'x') {
-      normal = new THREE.Vector3(-1, 0, 0); // cut along X
-    } else if (this.activeAxis === 'y') {
-      normal = new THREE.Vector3(0, -1, 0); // cut along Y
-    } else {
-      normal = new THREE.Vector3(0, 0, -1); // cut along Z
-    }
+    ['x', 'y', 'z'].forEach(axis => {
+      const state = this.planesState[axis];
+      if (!state.enabled) return;
 
-    // Define clipping plane
-    // Constant is the distance from the origin along the normal vector
-    // A clipping plane cuts away pixels that have negative distance: dot(point, normal) + constant < 0
-    this.clipPlane = new THREE.Plane(normal, this.clipOffset);
+      let normal = new THREE.Vector3();
+      let pos = center[axis] + (state.offsetRatio * (size[axis] / 2));
 
-    // Apply global clipping planes to renderer
-    viewer.renderer.clippingPlanes = [this.clipPlane];
-    
-    // Apply local clipping planes to all model meshes
+      if (axis === 'x') normal.set(-1, 0, 0);
+      else if (axis === 'y') normal.set(0, -1, 0);
+      else normal.set(0, 0, -1);
+
+      if (state.invert) normal.negate();
+
+      // Plane equation: dot(P, normal) + constant = 0 => constant = -dot(P_on_plane, normal)
+      const ptOnPlane = center.clone();
+      ptOnPlane[axis] = pos;
+      const constant = -ptOnPlane.dot(normal);
+
+      const plane = new THREE.Plane(normal, constant);
+      activePlanes.push(plane);
+
+      // Add visual section helper
+      const planeHelper = new THREE.PlaneHelper(plane, maxDim * 1.2, axis === 'x' ? 0xf43f5e : (axis === 'y' ? 0x2dd4bf : 0xa855f7));
+      this.helpersGroup.add(planeHelper);
+    });
+
+    viewer.renderer.clippingPlanes = activePlanes;
+
     viewer.scene.traverse((child) => {
       if (child.isMesh && child.material) {
-        const applyClipping = (mat) => {
-          mat.clippingPlanes = [this.clipPlane];
+        const applyPlanes = (mat) => {
+          mat.clippingPlanes = activePlanes;
           mat.clipShadows = true;
         };
-        
-        if (Array.isArray(child.material)) {
-          child.material.forEach(applyClipping);
-        } else {
-          applyClipping(child.material);
-        }
+        if (Array.isArray(child.material)) child.material.forEach(applyPlanes);
+        else applyPlanes(child.material);
       }
     });
   }
