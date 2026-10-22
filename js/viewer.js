@@ -23,6 +23,9 @@ class CADViewer {
     this.currentModel = null;
     this.animationMixers = [];
     this.clock = new THREE.Clock();
+    this.isTurntableActive = false;
+    this.turntableSpeed = 1.5;
+    this.turntableDirection = 1;
     
     this.init();
   }
@@ -344,7 +347,14 @@ class CADViewer {
     const rotCwBtn = document.getElementById('tb-rot-cw');
     const flipHBtn = document.getElementById('tb-flip-h');
     const flipVBtn = document.getElementById('tb-flip-v');
+    const turntableBtn = document.getElementById('tb-turntable');
     const viewPresetLinks = document.querySelectorAll('.view-preset-item');
+
+    if (turntableBtn) {
+      turntableBtn.addEventListener('click', () => {
+        this.toggleTurntable();
+      });
+    }
 
     if (rotCcwBtn) {
       rotCcwBtn.addEventListener('click', () => {
@@ -744,11 +754,27 @@ class CADViewer {
     this.animateCamera(targetPos, target, targetUp, 450);
   }
 
+  toggleTurntable(state) {
+    this.isTurntableActive = state !== undefined ? state : !this.isTurntableActive;
+    const btn = document.getElementById('tb-turntable');
+    if (btn) btn.classList.toggle('active', this.isTurntableActive);
+  }
+
   animate() {
     requestAnimationFrame(() => this.animate());
     
     const delta = this.clock.getDelta();
     
+    // Turntable Orbit
+    if (this.isTurntableActive && this.controls) {
+      const angle = this.turntableSpeed * 0.8 * delta * this.turntableDirection;
+      const target = this.controls.target;
+      const offset = this.camera.position.clone().sub(target);
+      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+      this.camera.position.copy(target.clone().add(offset));
+      this.camera.lookAt(target);
+    }
+
     // Update animations
     this.animationMixers.forEach(mixer => mixer.update(delta));
     
