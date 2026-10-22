@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "aeroview-cad-viewer",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "description": "High-performance browser-based 2D/3D CAD and animation visualization engine with WebGL and WebAssembly kernels",
   "main": "js/viewer.js",
   "scripts": {

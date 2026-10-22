@@ -1,11 +1,12 @@
-﻿# AeroView - High-Performance 2D/3D CAD & Animation Viewer
+# AeroView - High-Performance 2D/3D CAD & Animation Viewer
 
 [![CI & Deployment](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation/actions/workflows/ci.yml/badge.svg)](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](https://opensource.org/licenses/MIT)
 [![Three.js](https://img.shields.io/badge/Three.js-r160-black.svg?logo=three.js)](https://threejs.org/)
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-Enabled-purple.svg?logo=webassembly)](https://webassembly.org/)
+[![Version](https://img.shields.io/badge/Version-v2.2.0-blue.svg)](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation)
 
-**AeroView** is a client-side, zero-dependency, serverless 2D/3D CAD engineering visualizer and animation inspection engine. Built with **Three.js** and WebAssembly-powered boundary-representation (B-Rep) kernels (OpenCascade.js & dxf-parser), AeroView executes 100% locally in your browser with enterprise-grade privacy, zero server lag, and instant rendering.
+**AeroView** is an enterprise-grade, client-side, zero-dependency 2D/3D CAD engineering visualizer, metrology inspection suite, and animation engine. Built with **Three.js** and WebAssembly-powered boundary-representation (B-Rep) kernels (OpenCascade.js & dxf-parser), AeroView executes 100% locally in your browser with zero server lag, offline security, and instant rendering.
 
 ---
 
@@ -23,64 +24,71 @@ graph TD
             Procedural[Built-in Procedural CAD Catalog] --> Engine
         end
 
-        subgraph Analysis [Inspection & Analysis Suite]
-            Engine --> Rotation[2D Screen Rotation & Slerp Orientations]
-            Engine --> Gizmo[Synchronized 3D ViewCube Gizmo]
-            Engine --> Shading[Multi-Mode Render Styles PBR / X-Ray / Edges / Clay]
+        subgraph Analysis [Inspection & Metrology Suite]
+            Engine --> Rotation[2D Screen Rotation & Horizontal/Vertical Flips]
+            Engine --> Gizmo[Synchronized 3D ViewCube & Compass Gizmo]
+            Engine --> Shading[Multi-Mode Render Styles PBR / X-Ray / Heightmap / Blueprint]
             Engine --> Explode[Assembly Explode with Radial Dispersion]
-            Engine --> Measure[Precision 3D Ruler, Angle & Bounding Box]
-            Engine --> Section[Section Plane Dynamic Slicing]
-            Engine --> Annotations[Spatial 3D Issue Pinning & JSON Export]
-            Engine --> Telemetry[Real-Time WebGL Performance HUD]
+            Engine --> Measure[Precision 3D Distance, Angle, Circle Fitting & Polygon Area]
+            Engine --> Calibration[Drawing Scale Factor Calibration Tool]
+            Engine --> Section[Tri-Axial Section Clipping X, Y, Z Planes]
+            Engine --> Markups[2D Redline Pen & 3D Spatial Pinning]
+            Engine --> Telemetry[Real-Time WebGL Performance HUD & Coordinates]
+            Engine --> Exporters[Export to PNG, GLTF, STL, OBJ & Inspection Reports]
         end
     end
 ```
 
 ---
 
-## ✨ Core Engineering Features
+## ✨ Core Engineering Features (v2.2.0)
 
-### 🔄 2D Drawing Rotation & Slerp Camera Orientations
+### 🔄 2D Drawing Rotation, Mirror Flips & Slerp Camera
 - **Continuous 2D Screen Rotation:** Instant 90° CCW / CW view rotations for architectural floor plans and 2D vector drawings.
+- **Horizontal & Vertical Mirror Flips:** Invert drawing perspectives across axes to inspect two-sided architectural blueprints and symmetric mechanical designs.
 - **Parametric View Orientations:** Top, Bottom, Front, Back, Left, Right, and Isometric transitions with smooth cubic-bezier camera slerp interpolation.
+- **Continuous Turntable Auto-Rotation:** 360° automated model showcase with adjustable speed and direction.
+- **Viewpoint Bookmarks:** Save, name, and recall custom camera orientations stored in browser localStorage.
 
-### 🎲 Interactive 3D ViewCube & Compass Gizmo
-- Dual-canvas orientation cube tracking main viewport rotation matrices in real time.
-- Clickable interactive faces with hover feedback and compass ring (N, S, E, W).
+### 🎯 Live CAD Reticle & Coordinates Telemetry
+- Interactive crosshair reticle overlay with real-time $(X, Y, Z)$ CAD world coordinate readout.
 
-### 🎨 Multi-Mode Rendering Styles
-- **Standard PBR:** Full physically-based rendering with soft shadow maps and environment lighting.
+### 📐 Precision Metrology & Geometry Suite
+- **Linear 3D Distance:** Click two points to measure exact Euclidean distance with floating billboard badges.
+- **3-Point Angular Calculation:** Computes angle $\theta = \arccos\left(\frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\| \|\vec{v}\|}\right)$ in degrees.
+- **3-Point Circle / Arc Fitting:** Computes circumcenter $\mathbf{C}$, radius $R$, diameter $\varnothing$, and arc circumference with a 3D circle overlay.
+- **Multi-Point Planar Polygon Area:** Green's theorem / 3D Shoelace formula computing closed surface area and perimeter with translucent visual polygon fill.
+- **Drawing Scale Calibration:** Pick 2 reference points and assign true real-world dimension (mm, cm, m, in, ft) to scale models uniformly.
+- **Bounding Box Sizing:** Visualizes minimum bounding volume ($W \times H \times D$) and volume metrics.
+
+### 🎨 Advanced Shading & Tolerancing Modes
+- **Standard PBR:** Physically-based rendering with soft shadow maps.
 - **Shaded + Feature Edges:** Sharp geometric contour outlines using thresholded `EdgesGeometry`.
 - **Wireframe Topology:** Clean structural polygon grid.
 - **X-Ray / Translucent:** Semi-transparent ghost mode for inspecting internal channels and cavities.
 - **Studio Clay / MatCap:** Sculpting clay finish for inspecting curvature and surface quality.
 - **Surface Normals:** Color-coded unit normal vectors for facet direction validation.
 - **Hidden Line:** Classical blueprint CAD line drawing.
+- **Elevation / Heightmap:** False-color rainbow gradient ($Y$-elevation) contour visualization for warpage and surface flatness inspection.
+- **CAD Blueprint Drawing:** High-contrast cyan technical line art over deep navy blueprint background.
 
-### 💥 Explode Assembly Tool
-- Radial and axial ($X, Y, Z$) part dispersal slider (0% to 200%) with automatic center-of-mass calculation.
+### ✂️ Tri-Axial Section Plane Slicing
+- Independent $X$, $Y$, and $Z$ clipping planes with real-time position sliders, invert normal toggles, and colored section plane visualizers.
 
-### 📐 Precision Measurement Suite
-- **Linear 3D Distance:** Click two points to measure exact Euclidean distance with floating billboard badges.
-- **3-Point Angle Measurement:** Computes angle $\theta = \arccos\left(\frac{\vec{u} \cdot \vec{v}}{\|\vec{u}\| \|\vec{v}\|}\right)$ in degrees.
-- **Bounding Box Sizing:** Visualizes minimum bounding volume ($W \times H \times D$) and volume metrics.
+### 🌳 Hierarchy Explorer & Material Customization
+- Real-time part search filter by name and component type.
+- Individual component visibility toggles (eye icons) and single-click **Isolate Mode**.
+- Interactive material color picker and opacity slider in the Properties panel.
 
-### 📍 3D Spatial Annotations & Markups
-- Drop persistent numbered 3D marker pins on mesh surfaces.
-- Categorize by severity (`Info`, `Warning`, `Critical`) with clickable focus-camera integration and JSON export.
+### ✏️ 2D Drawing Redline Markup Pen
+- Viewport canvas overlay for freehand sketching, directional arrows, and bounding boxes in red, teal, yellow, and white.
 
-### ⚙️ Built-in Procedural CAD Catalog
-- Test instant assemblies without external files:
-  1. *Gearbox Reducer Assembly (Multi-gear drive)*
-  2. *Precision Machined Bracket (Gussets & bolt holes)*
-  3. *High-Speed Turbine Impeller (Curved airfoils)*
-  4. *2D Architectural Floor Plan (Vector layout)*
-
-### ⚡ Real-Time WebGL Telemetry
-- Live FPS counter, frame time (ms), GPU draw calls, total triangles, geometry memory allocations, and hardware GPU detector.
-
-### 🌓 Workspace Themes
-- Five tuned color palettes: *Dark Studio*, *CAD Blueprint Blue*, *Studio Light (Platinum)*, *Cyberpunk Neon*, and *Monochrome Stealth*.
+### 📦 Comprehensive Export Suite
+- High-resolution PNG viewport capture.
+- Binary GLTF / GLB export.
+- Stereolithography (.STL) export for CNC manufacturing and 3D printing.
+- Wavefront (.OBJ) mesh geometry export.
+- **Printable Technical Inspection Report:** Generates an engineering datasheet with title block, metadata, and snapshot ready for PDF printing.
 
 ---
 
@@ -96,49 +104,28 @@ graph TD
 
 ---
 
-## ⌨️ Keyboard Shortcuts Cheat Sheet
+## 🧪 Automated Test Suite
 
-| Key | Action |
-|---|---|
-| **`R`** | Reset camera position & Fit model to view |
-| **`Q` / `E`** | Rotate 2D view 90° Counter-Clockwise / Clockwise |
-| **`1` - `4`** | Jump to Top (`1`), Front (`2`), Right (`3`), Isometric (`4`) view |
-| **`W`** | Toggle Wireframe topology rendering |
-| **`G`** | Toggle Floor Grid helper |
-| **`C`** | Toggle Camera Mode (Perspective 3D vs. Orthographic 2D) |
-| **`M`** | Toggle Precision Measurement Ruler |
-| **`S`** | Toggle Section Plane Slicing |
-| **`X`** | Toggle Assembly Explode Tool |
-| **`A`** | Toggle 3D Spatial Annotation Tool |
-| **`F`** | Toggle WebGL Performance Telemetry HUD |
-| **`T`** | Cycle Workspace Themes |
-| **`Space`** | Play / Pause Skeletal Animation Timeline |
-| **`Esc`** | Deactivate active measurement/slicing/pin tools |
+AeroView includes automated unit test suites covering 3D math and CAD algorithms:
 
----
-
-## 🚀 Quickstart & Local Setup
-
-Because AeroView is a client-side web application, running it locally is instant:
-
-### Using Python:
-```bash
-python -m http.server 8000
-```
-Open `http://localhost:8000` in any web browser.
-
-### Using Node.js:
-```bash
-npx serve .
-```
-
-### Running Automated Test Suite:
 ```bash
 npm test
 ```
-Or open `tests/index.html` in your browser for the visual interactive test runner.
+
+Suites include:
+- Suite 1: Vector Math & Distance Calculation
+- Suite 2: 3-Point Angular Calculation
+- Suite 3: 2D View Rotation Matrix
+- Suite 4: Bounding Box & Volume Calculations
+- Suite 5: Assembly Explode Radial Dispersion
+- Suite 6: File Size Unit Formatter
+- Suite 7: 3-Point Circumcircle & Diameter Fitting
+- Suite 8: 3D Planar Polygon Area & Perimeter
+- Suite 9: Scale Factor Calibration
+- Suite 10: 2D Mirror Flip Transformations
 
 ---
 
 ## 📄 License
-Released under the [MIT License](LICENSE).
+
+MIT License &copy; 2026 MelvinjoseC
