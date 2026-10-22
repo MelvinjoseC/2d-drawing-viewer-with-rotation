@@ -212,6 +212,29 @@ class ShadingManager {
           break;
         }
 
+        case 'blueprint-tech': {
+          child.visible = true;
+          const bpMat = new THREE.MeshBasicMaterial({
+            color: 0x0f2238,
+            polygonOffset: true,
+            polygonOffsetFactor: 1,
+            polygonOffsetUnits: 1
+          });
+          child.material = bpMat;
+
+          try {
+            const edgesGeom = new THREE.EdgesGeometry(child.geometry, 12);
+            const edgeMat = new THREE.LineBasicMaterial({ color: 0x67e8f9, linewidth: 2 });
+            const line = new THREE.LineSegments(edgesGeom, edgeMat);
+            line.matrixAutoUpdate = false;
+            line.matrix.copy(child.matrixWorld);
+            this.edgeGroup.add(line);
+          } catch (e) {
+            console.warn('Could not generate blueprint edges', e);
+          }
+          break;
+        }
+
         case 'default':
         default: {
           child.visible = true;
