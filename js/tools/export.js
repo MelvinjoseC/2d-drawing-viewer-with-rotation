@@ -10,6 +10,8 @@ class ExportManager {
   init() {
     const pngBtn = document.getElementById('export-png');
     const gltfBtn = document.getElementById('export-gltf');
+    const stlBtn = document.getElementById('export-stl');
+    const objBtn = document.getElementById('export-obj');
     const reportBtn = document.getElementById('export-report');
     
     if (pngBtn) pngBtn.addEventListener('click', (e) => {
@@ -20,6 +22,16 @@ class ExportManager {
     if (gltfBtn) gltfBtn.addEventListener('click', (e) => {
       e.preventDefault();
       this.exportGLTF();
+    });
+
+    if (stlBtn) stlBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.exportSTL();
+    });
+
+    if (objBtn) objBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.exportOBJ();
     });
 
     if (reportBtn) reportBtn.addEventListener('click', (e) => {
@@ -205,6 +217,105 @@ class ExportManager {
       </html>
     `);
     reportWin.document.close();
+  }
+
+  exportSTL() {
+    if (!viewer.currentModel) {
+      alert('No model loaded to export.');
+      return;
+    }
+
+    let stlString = 'solid aeroview_cad_export\n';
+    const vA = new window.THREE.Vector3();
+    const vB = new window.THREE.Vector3();
+    const vC = new window.THREE.Vector3();
+    const cb = new window.THREE.Vector3();
+    const ab = new window.THREE.Vector3();
+
+    viewer.currentModel.traverse((child) => {
+      if (!child.isMesh || !child.geometry) return;
+      const geom = child.geometry;
+      const pos = geom.attributes.position;
+      const index = geom.index;
+      if (!pos) return;
+
+      const numFaces = index ? index.count / 3 : pos.count / 3;
+
+      for (let i = 0; i < numFaces; i++) {
+        const iA = index ? index.getX(i * 3) : i * 3;
+        const iB = index ? index.getX(i * 3 + 1) : i * 3 + 1;
+        const iC = index ? index.getX(i * 3 + 2) : i * 3 + 2;
+
+        vA.fromBufferAttribute(pos, iA).applyMatrix4(child.matrixWorld);
+        vB.fromBufferAttribute(pos, iB).applyMatrix4(child.matrixWorld);
+        vC.fromBufferAttribute(pos, iC).applyMatrix4(child.matrixWorld);
+
+        cb.subVectors(vC, vB);
+        ab.subVectors(vA, vB);
+        cb.cross(ab).normalize();
+
+        stlString += `  facet normal ${cb.x.toExponential(6)} ${cb.y.toExponential(6)} ${cb.z.toExponential(6)}\n`;
+        stlString += '    outer loop\n';
+        stlString += `      vertex ${vA.x.toExponential(6)} ${vA.y.toExponential(6)} ${vA.z.toExponential(6)}\n`;
+        stlString += `      vertex ${vB.x.toExponential(6)} ${vB.y.toExponential(6)} ${vB.z.toExponential(6)}\n`;
+        stlString += `      vertex ${vC.x.toExponential(6)} ${vC.y.toExponential(6)} ${vC.z.toExponential(6)}\n`;
+        stlString += '    endloop\n';
+        stlString += '  endfacet\n';
+      }
+    });
+
+    stlString += 'endsolid aeroview_cad_export\n';
+    const blob = new Blob([stlString], { type: 'text/plain' });
+    this.downloadBlob(blob, 'cad_model.stl');
+  }
+
+  exportOBJ() {
+    if (!viewer.currentModel) {
+      alert('No model loaded to export.');
+      return;
+    }
+
+    let objStr = '# AeroView CAD Engine OBJ Export\n';
+    let vertexOffset = 1;
+    const v = new window.THREE.Vector3();
+
+    viewer.currentModel.traverse((child) => {
+      if (!child.isMesh || !child.geometry) return;
+      objStr += `o ${child.name || 'Part'}\n`;
+      const geom = child.geometry;
+      const pos = geom.attributes.position;
+      const index = geom.index;
+      if (!pos) return;
+
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
+        objStr += `v ${v.x.toFixed(4)} ${v.y.toFixed(4)} ${v.z.toFixed(4)}\n`;
+      }
+
+      const numFaces = index ? index.count / 3 : pos.count / 3;
+      for (let i = 0; i < numFaces; i++) {
+        const iA = (index ? index.getX(i * 3) : i * 3) + vertexOffset;
+        const iB = (index ? index.getX(i * 3 + 1) : i * 3 + 1) + vertexOffset;
+        const iC = (index ? index.getX(i * 3 + 2) : i * 3 + 2) + vertexOffset;
+        objStr += `f ${iA} ${iB} ${iC}\n`;
+      }
+
+      vertexOffset += pos.count;
+    });
+
+    const blob = new Blob([objStr], { type: 'text/plain' });
+    this.downloadBlob(blob, 'cad_model.obj');
+  }
+
+  downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   }
 }
 
