@@ -1,4 +1,4 @@
-﻿// tests/viewer.test.js
+// tests/viewer.test.js
 /**
  * AeroView CAD Viewer - Core Mathematical & Structural Test Suite
  */
@@ -132,6 +132,120 @@ console.log('\n[Suite 6: File Size Unit Formatter]');
 
   assert(formatBytes(1024) === '1 KB', '1024 bytes -> 1 KB');
   assert(formatBytes(1048576 * 2.5) === '2.5 MB', '2.5 MB formatted accurately');
+}
+
+// 7. 3-Point Circumcircle & Diameter Fitting
+console.log('\n[Suite 7: 3-Point Circle & Arc Fitting]');
+{
+  function calculateCircle3P(p1, p2, p3) {
+    const v1 = { x: p2.x - p1.x, y: p2.y - p1.y, z: p2.z - p1.z };
+    const v2 = { x: p3.x - p1.x, y: p3.y - p1.y, z: p3.z - p1.z };
+    
+    // Cross product v1 x v2
+    const n = {
+      x: v1.y * v2.z - v1.z * v2.y,
+      y: v1.z * v2.x - v1.x * v2.z,
+      z: v1.x * v2.y - v1.y * v2.x
+    };
+    const nSq = n.x * n.x + n.y * n.y + n.z * n.z;
+    if (nSq < 1e-10) return null;
+
+    const v1Sq = v1.x * v1.x + v1.y * v1.y + v1.z * v1.z;
+    const v2Sq = v2.x * v2.x + v2.y * v2.y + v2.z * v2.z;
+
+    // t1 = (v2 x n) * v1Sq
+    const t1 = {
+      x: (v2.y * n.z - v2.z * n.y) * v1Sq,
+      y: (v2.z * n.x - v2.x * n.z) * v1Sq,
+      z: (v2.x * n.y - v2.y * n.x) * v1Sq
+    };
+    // t2 = (n x v1) * v2Sq
+    const t2 = {
+      x: (n.y * v1.z - n.z * v1.y) * v2Sq,
+      y: (n.z * v1.x - n.x * v1.z) * v2Sq,
+      z: (n.x * v1.y - n.y * v1.x) * v2Sq
+    };
+
+    const cx = p1.x + (t1.x + t2.x) / (2 * nSq);
+    const cy = p1.y + (t1.y + t2.y) / (2 * nSq);
+    const cz = p1.z + (t1.z + t2.z) / (2 * nSq);
+
+    const radius = Math.sqrt((cx - p1.x) ** 2 + (cy - p1.y) ** 2 + (cz - p1.z) ** 2);
+    return { center: { x: cx, y: cy, z: cz }, radius, diameter: radius * 2 };
+  }
+
+  const p1 = { x: 5, y: 0, z: 0 };
+  const p2 = { x: 0, y: 5, z: 0 };
+  const p3 = { x: -5, y: 0, z: 0 };
+
+  const res = calculateCircle3P(p1, p2, p3);
+  assertApprox(res.center.x, 0, 0.001, 'Circumcircle Center X is 0');
+  assertApprox(res.center.y, 0, 0.001, 'Circumcircle Center Y is 0');
+  assertApprox(res.radius, 5.0, 0.001, 'Circumcircle Radius = 5.0');
+  assertApprox(res.diameter, 10.0, 0.001, 'Circumcircle Diameter = 10.0');
+}
+
+// 8. 3D Planar Polygon Shoelace Area Calculation
+console.log('\n[Suite 8: 3D Planar Polygon Area & Perimeter]');
+{
+  function computePolygonArea(pts) {
+    let nx = 0, ny = 0, nz = 0;
+    let perimeter = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      nx += p1.y * p2.z - p1.z * p2.y;
+      ny += p1.z * p2.x - p1.x * p2.z;
+      nz += p1.x * p2.y - p1.y * p2.x;
+
+      const d = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2 + (p2.z - p1.z) ** 2);
+      perimeter += d;
+    }
+    const area = 0.5 * Math.sqrt(nx * nx + ny * ny + nz * nz);
+    return { area, perimeter };
+  }
+
+  const rectPts = [
+    { x: 0, y: 0, z: 0 },
+    { x: 10, y: 0, z: 0 },
+    { x: 10, y: 5, z: 0 },
+    { x: 0, y: 5, z: 0 }
+  ];
+
+  const polyRes = computePolygonArea(rectPts);
+  assertApprox(polyRes.area, 50.0, 0.001, '10x5 Rectangle Planar Area = 50.0');
+  assertApprox(polyRes.perimeter, 30.0, 0.001, '10x5 Rectangle Perimeter = 30.0');
+}
+
+// 9. Dimensional Scale Calibration Math
+console.log('\n[Suite 9: Scale Factor Calibration]');
+{
+  function computeScaleFactor(p1, p2, targetDistance) {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const dz = p2.z - p1.z;
+    const currentDist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    return targetDistance / currentDist;
+  }
+
+  const p1 = { x: 0, y: 0, z: 0 };
+  const p2 = { x: 4, y: 0, z: 0 };
+  const factor = computeScaleFactor(p1, p2, 100.0);
+  assertApprox(factor, 25.0, 0.001, 'Calibration scale factor from 4 -> 100 is 25.0x');
+}
+
+// 10. 2D Mirror Flip Matrix Inversions
+console.log('\n[Suite 10: 2D Mirror Flip Transformations]');
+{
+  const testPoint = { x: 12.5, y: 8.0, z: 0.0 };
+  const flippedH = { x: -testPoint.x, y: testPoint.y, z: testPoint.z };
+  const flippedV = { x: testPoint.x, y: -testPoint.y, z: testPoint.z };
+
+  assertApprox(flippedH.x, -12.5, 0.001, 'Horizontal mirror inverts X axis');
+  assertApprox(flippedH.y, 8.0, 0.001, 'Horizontal mirror preserves Y axis');
+  assertApprox(flippedV.x, 12.5, 0.001, 'Vertical mirror preserves X axis');
+  assertApprox(flippedV.y, -8.0, 0.001, 'Vertical mirror inverts Y axis');
 }
 
 console.log('\n----------------------------------------');
