@@ -14,7 +14,11 @@ class ThemeManager {
         accent: '#2dd4bf',
         cssVars: {
           '--bg-primary': '#080c10',
+          '--bg-secondary': 'rgba(15, 22, 33, 0.7)',
+          '--bg-tertiary': 'rgba(30, 41, 59, 0.4)',
+          '--border-color': 'rgba(255, 255, 255, 0.08)',
           '--text-primary': '#f8fafc',
+          '--text-secondary': '#94a3b8',
           '--accent-primary': '#2dd4bf'
         }
       },
@@ -26,7 +30,11 @@ class ThemeManager {
         accent: '#38bdf8',
         cssVars: {
           '--bg-primary': '#0a192f',
+          '--bg-secondary': 'rgba(10, 25, 47, 0.78)',
+          '--bg-tertiary': 'rgba(30, 58, 138, 0.35)',
+          '--border-color': 'rgba(56, 189, 248, 0.18)',
           '--text-primary': '#f0f9ff',
+          '--text-secondary': '#bae6fd',
           '--accent-primary': '#38bdf8'
         }
       },
@@ -38,7 +46,11 @@ class ThemeManager {
         accent: '#0284c7',
         cssVars: {
           '--bg-primary': '#f1f5f9',
+          '--bg-secondary': 'rgba(255, 255, 255, 0.85)',
+          '--bg-tertiary': 'rgba(226, 232, 240, 0.7)',
+          '--border-color': 'rgba(15, 23, 42, 0.12)',
           '--text-primary': '#0f172a',
+          '--text-secondary': '#475569',
           '--accent-primary': '#0284c7'
         }
       },
@@ -50,7 +62,11 @@ class ThemeManager {
         accent: '#ec4899',
         cssVars: {
           '--bg-primary': '#0b0714',
+          '--bg-secondary': 'rgba(17, 10, 32, 0.78)',
+          '--bg-tertiary': 'rgba(88, 28, 135, 0.35)',
+          '--border-color': 'rgba(236, 72, 153, 0.2)',
           '--text-primary': '#faf5ff',
+          '--text-secondary': '#e9d5ff',
           '--accent-primary': '#ec4899'
         }
       },
@@ -62,7 +78,11 @@ class ThemeManager {
         accent: '#e4e4e7',
         cssVars: {
           '--bg-primary': '#000000',
+          '--bg-secondary': 'rgba(18, 18, 20, 0.82)',
+          '--bg-tertiary': 'rgba(39, 39, 42, 0.5)',
+          '--border-color': 'rgba(255, 255, 255, 0.1)',
           '--text-primary': '#f4f4f5',
+          '--text-secondary': '#a1a1aa',
           '--accent-primary': '#e4e4e7'
         }
       }
@@ -124,14 +144,19 @@ class ThemeManager {
       viewer.scene.background = new THREE.Color(theme.bg);
     }
 
-    // 2. Re-create Grid with new theme colors
+    // 2. Re-create Grid with new theme colors while preserving GridSettings size/divisions
     if (viewer.grid && viewer.helpersGroup) {
       const visible = viewer.grid.visible;
       viewer.helpersGroup.remove(viewer.grid);
       if (viewer.grid.geometry) viewer.grid.geometry.dispose();
-      if (viewer.grid.material) viewer.grid.material.dispose();
+      if (viewer.grid.material) {
+        if (Array.isArray(viewer.grid.material)) viewer.grid.material.forEach(m => m.dispose());
+        else viewer.grid.material.dispose();
+      }
 
-      viewer.grid = new THREE.GridHelper(50, 50, theme.gridPrimary, theme.gridSecondary);
+      const gridSize = window.gridSettingsInstance?.size || 50;
+      const gridDivs = window.gridSettingsInstance?.divisions || 50;
+      viewer.grid = new THREE.GridHelper(gridSize, gridDivs, theme.gridPrimary, theme.gridSecondary);
       viewer.grid.position.y = -0.01;
       viewer.grid.visible = visible;
       viewer.helpersGroup.add(viewer.grid);

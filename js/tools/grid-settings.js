@@ -44,7 +44,7 @@ class GridSettingsTool {
         </select>
       </div>
       <div class="grid-field">
-        <label>Grid Extent: <span id="grid-size-val">${this.size}</span> ${this.unit}</label>
+        <label>Grid Extent: <span id="grid-size-val">${this.size}</span> <span class="grid-unit-lbl">${this.unit}</span></label>
         <input type="range" id="grid-size-slider" min="10" max="500" step="10" value="${this.size}" class="timeline-slider">
       </div>
       <div class="grid-field">
@@ -52,7 +52,7 @@ class GridSettingsTool {
         <input type="range" id="grid-divs-slider" min="10" max="100" step="5" value="${this.divisions}" class="timeline-slider">
       </div>
       <div class="grid-footer">
-        <span class="grid-spacing-tag">Pitch: <strong id="grid-pitch-tag">${(this.size / this.divisions).toFixed(2)}</strong> ${this.unit}/div</span>
+        <span class="grid-spacing-tag">Pitch: <strong id="grid-pitch-tag">${(this.size / this.divisions).toFixed(2)}</strong> <span class="grid-unit-lbl">${this.unit}</span>/div</span>
       </div>
     `;
 
@@ -170,6 +170,9 @@ class GridSettingsTool {
     if (sizeVal) sizeVal.textContent = this.size;
     if (divsVal) divsVal.textContent = this.divisions;
     if (pitchTag) pitchTag.textContent = (this.size / this.divisions).toFixed(2);
+    this.panelElement?.querySelectorAll('.grid-unit-lbl').forEach((el) => {
+      el.textContent = this.unit;
+    });
   }
 
   rebuildGrid() {
@@ -178,9 +181,14 @@ class GridSettingsTool {
     const wasVisible = viewer.grid.visible;
     viewer.helpersGroup.remove(viewer.grid);
     if (viewer.grid.geometry) viewer.grid.geometry.dispose();
+    if (viewer.grid.material) {
+      if (Array.isArray(viewer.grid.material)) viewer.grid.material.forEach(m => m.dispose());
+      else viewer.grid.material.dispose();
+    }
 
-    // Primary/secondary colors matching current theme
-    const theme = window.themeManager ? window.themeManager.themes[window.themeManager.currentTheme] : null;
+    // Primary/secondary colors matching active themeInstance
+    const themeInst = window.themeInstance;
+    const theme = themeInst ? themeInst.themes[themeInst.currentTheme] : null;
     const colorPrimary = theme ? theme.gridPrimary : '#2dd4bf';
     const colorSecondary = theme ? theme.gridSecondary : '#1e293b';
 
