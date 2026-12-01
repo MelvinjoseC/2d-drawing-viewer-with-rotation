@@ -30,6 +30,12 @@ class SectionTool {
     window.addEventListener('model-loaded', (e) => {
       this.resetClippingBounds(e.detail.object);
     });
+
+    window.addEventListener('model-cleared', () => {
+      this.clearHelpers();
+      viewer.renderer.clippingPlanes = [];
+      viewer.renderer.localClippingEnabled = false;
+    });
   }
 
   createUI() {
@@ -37,7 +43,13 @@ class SectionTool {
     panel.id = 'section-panel';
     panel.className = 'section-panel glass-panel hidden';
     panel.innerHTML = `
-      <div class="section-title">Tri-Axial Section Clipping</div>
+      <div class="section-header-row">
+        <span class="section-title">Tri-Axial Section Clipping</span>
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <button id="section-reset-btn" class="btn-chip" title="Reset Section Planes">Reset</button>
+          <button id="section-close-btn" class="btn-chip" title="Close Section Panel" style="padding: 2px 8px;">✕</button>
+        </div>
+      </div>
       
       <!-- Axis X -->
       <div class="axis-control-block">
@@ -81,14 +93,20 @@ class SectionTool {
         gap: 12px;
         transition: opacity var(--transition-speed);
       }
+      .section-header-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border-color);
+        padding-bottom: 6px;
+        gap: 8px;
+      }
       .section-title {
-        font-size: 0.85rem;
+        font-size: 0.82rem;
         font-weight: 600;
         text-transform: uppercase;
         color: var(--accent-primary);
         letter-spacing: 0.5px;
-        border-bottom: 1px solid var(--border-color);
-        padding-bottom: 6px;
       }
       .axis-control-block {
         display: flex;
@@ -144,6 +162,18 @@ class SectionTool {
     viewer.container.appendChild(panel);
     this.uiContainer = panel;
 
+    const closeBtn = panel.querySelector('#section-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => this.toggle(false));
+    }
+
+    const resetBtn = panel.querySelector('#section-reset-btn');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        if (viewer.currentModel) this.resetClippingBounds(viewer.currentModel);
+      });
+    }
+
     // Bind Axis controls
     ['x', 'y', 'z'].forEach(axis => {
       const enableCb = panel.querySelector(`#clip-enable-${axis}`);
@@ -175,8 +205,8 @@ class SectionTool {
     });
   }
 
-  toggle() {
-    this.isActive = !this.isActive;
+  toggle(visible) {
+    this.isActive = visible !== undefined ? visible : !this.isActive;
     const btn = document.getElementById('tb-section');
     if (btn) btn.classList.toggle('active', this.isActive);
 
@@ -187,17 +217,26 @@ class SectionTool {
     } else {
       this.uiContainer.classList.add('hidden');
       viewer.renderer.clippingPlanes = [];
+      viewer.renderer.localClippingEnabled = false;
       this.clearHelpers();
-      viewer.scene.traverse((child) => {
-        if (child.isMesh && child.material) {
-          if (Array.isArray(child.material)) {
-            child.material.forEach(m => m.clippingPlanes = []);
-          } else {
-            child.material.clippingPlanes = [];
-          }
-        }
-      });
+      this.applyPlanesToTarget(viewer.currentModel, null);
+      this.applyPlanesToTarget(window.shadingInstance?.edgeGroup, null);
     }
+  }
+
+  applyPlanesToTarget(root, planes) {
+    if (!root) return;
+    root.traverse((child) => {
+      if ((child.isMesh || child.isLine || child.isLineSegments || child.isPoints) && child.material) {
+        const apply = (mat) => {
+          mat.clippingPlanes = planes;
+          mat.clipShadows = Boolean(planes && planes.length > 0);
+          mat.needsUpdate = true;
+        };
+        if (Array.isArray(child.material)) child.material.forEach(apply);
+        else apply(child.material);
+      }
+    });
   }
 
   clearHelpers() {
@@ -229,10 +268,13 @@ class SectionTool {
     if (!this.isActive || !viewer.currentModel) return;
 
     this.clearHelpers();
+    viewer.currentModel.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(viewer.currentModel);
+    if (box.isEmpty()) return;
+
     const center = box.getCenter(new THREE.Vector3());
     const size = box.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z);
+    const maxDim = Math.max(size.x, size.y, size.z, 1);
 
     const activePlanes = [];
 
@@ -240,8 +282,9 @@ class SectionTool {
       const state = this.planesState[axis];
       if (!state.enabled) return;
 
-      let normal = new THREE.Vector3();
-      let pos = center[axis] + (state.offsetRatio * (size[axis] / 2));
+      const normal = new THREE.Vector3();
+      const span = Math.max(size[axis], maxDim * 0.1);
+      const pos = center[axis] + (state.offsetRatio * (span / 2));
 
       if (axis === 'x') normal.set(-1, 0, 0);
       else if (axis === 'y') normal.set(0, -1, 0);
@@ -249,7 +292,6 @@ class SectionTool {
 
       if (state.invert) normal.negate();
 
-      // Plane equation: dot(P, normal) + constant = 0 => constant = -dot(P_on_plane, normal)
       const ptOnPlane = center.clone();
       ptOnPlane[axis] = pos;
       const constant = -ptOnPlane.dot(normal);
@@ -257,24 +299,20 @@ class SectionTool {
       const plane = new THREE.Plane(normal, constant);
       activePlanes.push(plane);
 
-      // Add visual section helper
-      const planeHelper = new THREE.PlaneHelper(plane, maxDim * 1.2, axis === 'x' ? 0xf43f5e : (axis === 'y' ? 0x2dd4bf : 0xa855f7));
+      const planeHelper = new THREE.PlaneHelper(
+        plane,
+        maxDim * 1.2,
+        axis === 'x' ? 0xf43f5e : (axis === 'y' ? 0x2dd4bf : 0xa855f7)
+      );
       this.helpersGroup.add(planeHelper);
     });
 
-    viewer.renderer.clippingPlanes = activePlanes;
-
-    viewer.scene.traverse((child) => {
-      if (child.isMesh && child.material) {
-        const applyPlanes = (mat) => {
-          mat.clippingPlanes = activePlanes;
-          mat.clipShadows = true;
-        };
-        if (Array.isArray(child.material)) child.material.forEach(applyPlanes);
-        else applyPlanes(child.material);
-      }
-    });
+    // Apply clipping strictly to model geometry and its edge overlays, never grid/helpers
+    this.applyPlanesToTarget(viewer.currentModel, activePlanes.length > 0 ? activePlanes : null);
+    this.applyPlanesToTarget(window.shadingInstance?.edgeGroup, activePlanes.length > 0 ? activePlanes : null);
   }
 }
 
-export default new SectionTool();
+const sectionInstance = new SectionTool();
+window.sectionInstance = sectionInstance;
+export default sectionInstance;
