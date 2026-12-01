@@ -51,13 +51,39 @@ class OnboardingTour {
   }
 
   setupShortcuts() {
+    const deactivatePointerTools = (exceptId = null) => {
+      ['tb-measure', 'tb-calibrate', 'tb-annotate', 'tb-pen'].forEach((id) => {
+        if (id === exceptId) return;
+        const btn = document.getElementById(id);
+        if (btn && btn.classList.contains('active')) {
+          btn.click();
+        }
+      });
+    };
+
+    // Enforce mutual exclusion when user clicks pointer tools directly
+    ['tb-measure', 'tb-calibrate', 'tb-annotate', 'tb-pen'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.addEventListener('click', () => {
+          if (el.classList.contains('active')) {
+            deactivatePointerTools(id);
+          }
+        });
+      }
+    });
+
     window.addEventListener('keydown', (e) => {
       // Ignore shortcut if user typing in inputs/selects
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
       const key = e.key.toLowerCase();
-      
-      if (key === 'r') {
+
+      if (key === 'o') {
+        const openBtn = document.getElementById('tb-open');
+        if (openBtn) openBtn.click();
+      }
+      else if (key === 'r') {
         // Reset View
         if (viewer.currentModel) viewer.fitToView(viewer.currentModel);
       } 
@@ -68,6 +94,12 @@ class OnboardingTour {
       else if (key === 'e') {
         // Rotate 90 deg CW
         viewer.rotateView2D(90);
+      }
+      else if (key === 'h') {
+        viewer.flipHorizontal();
+      }
+      else if (key === 'v') {
+        viewer.flipVertical();
       }
       else if (key === '1') {
         viewer.setViewOrientation('top');
@@ -97,14 +129,27 @@ class OnboardingTour {
         // Toggle Camera Mode
         const currentMode = viewer.camera === viewer.cameraPersp ? 'orthographic' : 'perspective';
         viewer.setCameraMode(currentMode);
-        const cameraBtn = document.getElementById('tb-camera');
-        if (cameraBtn) cameraBtn.classList.toggle('active', currentMode === 'orthographic');
       } 
       else if (key === 'm') {
         // Toggle Measurement Ruler
         const btn = document.getElementById('tb-measure');
         if (btn) btn.click();
-      } 
+      }
+      else if (key === 'k') {
+        // Toggle Scale Calibration
+        const btn = document.getElementById('tb-calibrate');
+        if (btn) btn.click();
+      }
+      else if (key === 'p') {
+        // Toggle 2D Redline Pen
+        const btn = document.getElementById('tb-pen');
+        if (btn) btn.click();
+      }
+      else if (key === 'b') {
+        // Toggle Viewpoint Bookmarks
+        const btn = document.getElementById('tb-bookmarks');
+        if (btn) btn.click();
+      }
       else if (key === 's') {
         // Toggle Section Slicing
         const btn = document.getElementById('tb-section');
@@ -140,23 +185,23 @@ class OnboardingTour {
         animController.togglePlay();
       } 
       else if (e.key === 'Escape') {
-        // Deactivate active tools
-        const measureBtn = document.getElementById('tb-measure');
-        if (measureBtn && measureBtn.classList.contains('active')) {
-          measureBtn.click();
+        // Close modals & drop-zone (when model loaded) and deactivate all active tools
+        const dropZone = document.getElementById('drop-zone');
+        if (dropZone && dropZone.classList.contains('active') && viewer.currentModel) {
+          dropZone.classList.remove('active');
         }
-        const sectionBtn = document.getElementById('tb-section');
-        if (sectionBtn && sectionBtn.classList.contains('active')) {
-          sectionBtn.click();
+        if (window.annotationInstance && !window.annotationInstance.modal.classList.contains('hidden')) {
+          window.annotationInstance.closeModal();
         }
-        const explodeBtn = document.getElementById('tb-explode');
-        if (explodeBtn && explodeBtn.classList.contains('active')) {
-          explodeBtn.click();
-        }
-        const annotBtn = document.getElementById('tb-annotate');
-        if (annotBtn && annotBtn.classList.contains('active')) {
-          annotBtn.click();
-        }
+        if (window.gridSettingsInstance) window.gridSettingsInstance.toggle(false);
+        if (window.bookmarksInstance) window.bookmarksInstance.toggle(false);
+
+        ['tb-measure', 'tb-calibrate', 'tb-annotate', 'tb-pen', 'tb-section', 'tb-explode', 'tb-crosshair'].forEach((id) => {
+          const btn = document.getElementById(id);
+          if (btn && btn.classList.contains('active')) {
+            btn.click();
+          }
+        });
       }
     });
   }

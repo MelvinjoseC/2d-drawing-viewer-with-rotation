@@ -184,7 +184,14 @@ class CrosshairTool {
     let worldPoint = null;
 
     if (viewer.currentModel) {
-      const intersects = this.raycaster.intersectObject(viewer.currentModel, true);
+      const intersects = this.raycaster.intersectObject(viewer.currentModel, true).filter((hit) => {
+        let curr = hit.object;
+        while (curr) {
+          if (!curr.visible) return false;
+          curr = curr.parent;
+        }
+        return true;
+      });
       if (intersects.length > 0) {
         worldPoint = intersects[0].point;
       }

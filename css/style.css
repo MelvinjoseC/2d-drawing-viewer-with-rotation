@@ -492,10 +492,29 @@ body, html {
   padding: 10px 0;
 }
 
+/* Mobile Sidebar Toggle */
+.sidebar-toggle-btn {
+  display: none;
+  position: absolute;
+  top: 24px;
+  left: 16px;
+  z-index: 65;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: var(--text-primary);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 /* Responsiveness: Sidebar collapsibility */
 @media (max-width: 768px) {
   .app-container {
     grid-template-columns: 1fr;
+  }
+  .sidebar-toggle-btn {
+    display: flex;
   }
   .sidebar {
     position: absolute;
@@ -503,10 +522,19 @@ body, html {
     top: 0;
     width: 320px;
     height: 100%;
+    z-index: 70;
     transition: transform var(--transition-speed) ease;
   }
   .sidebar.active {
     transform: translateX(320px);
+  }
+  .toolbar {
+    top: 24px;
+    right: 16px;
+    left: 68px;
+    max-width: calc(100vw - 84px);
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 /* Floating Toolbar Styles */

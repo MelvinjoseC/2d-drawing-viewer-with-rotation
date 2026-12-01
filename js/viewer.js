@@ -411,6 +411,14 @@ class CADViewer {
       }
       
       if (!isDragging) {
+        // Skip mesh selection when an interactive pointer tool owns viewport clicks
+        const isPointerToolActive =
+          window.measurementInstance?.isActive ||
+          window.calibrationInstance?.isActive ||
+          window.annotationInstance?.isActive ||
+          window.markupInstance?.isActive;
+        if (isPointerToolActive) return;
+
         // It was a click, not a drag! Run selection
         const rect = this.renderer.domElement.getBoundingClientRect();
         this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -420,12 +428,20 @@ class CADViewer {
         
         if (!this.currentModel) return;
 
-        // Raycast against all objects in our model group
-        const intersects = this.raycaster.intersectObjects(this.currentModel.children, true);
+        // Raycast against all visible objects in our model group
+        const intersects = this.raycaster.intersectObjects(this.currentModel.children, true)
+          .filter((hit) => {
+            let curr = hit.object;
+            while (curr) {
+              if (!curr.visible) return false;
+              curr = curr.parent;
+            }
+            return true;
+          });
 
         if (intersects.length > 0) {
           // Find the Mesh or specific Object3D
-          let selectedObj = intersects[0].object;
+          const selectedObj = intersects[0].object;
           
           // Dispatch object selection event
           const event = new CustomEvent('viewer-object-selected', {
@@ -438,10 +454,30 @@ class CADViewer {
   }
 
   initToolbar() {
+    const openBtn = document.getElementById('tb-open');
+    const sidebarToggle = document.getElementById('sidebar-toggle');
+    const sidebar = document.getElementById('sidebar');
+    const dropZone = document.getElementById('drop-zone');
     const fitBtn = document.getElementById('tb-fit');
     const cameraBtn = document.getElementById('tb-camera');
     const gridBtn = document.getElementById('tb-grid');
     const lightPresetLinks = document.querySelectorAll('.light-preset-item');
+
+    if (openBtn && dropZone) {
+      openBtn.addEventListener('click', () => {
+        if (this.currentModel) {
+          dropZone.classList.toggle('active');
+        } else {
+          dropZone.classList.add('active');
+        }
+      });
+    }
+
+    if (sidebarToggle && sidebar) {
+      sidebarToggle.addEventListener('click', () => {
+        sidebar.classList.toggle('active');
+      });
+    }
 
     if (fitBtn) {
       fitBtn.addEventListener('click', () => {

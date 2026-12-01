@@ -146,13 +146,13 @@ class DiagnosticsMonitor {
     try {
       const gl = viewer.renderer.getContext();
       const debugInfo = gl.getExtension('WEBGL_debug_renderer_info');
-      if (debugInfo) {
-        const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
-        const gpuSpan = document.getElementById('hud-gpu');
-        if (gpuSpan) {
-          gpuSpan.textContent = renderer.replace(/(ANGLE|Direct3D11 vs_5_0 ps_5_0|\(R\)|\(TM\))/gi, '').trim();
-          gpuSpan.title = renderer;
-        }
+      const renderer = debugInfo
+        ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER);
+      const gpuSpan = document.getElementById('hud-gpu');
+      if (gpuSpan && renderer) {
+        gpuSpan.textContent = String(renderer).replace(/(ANGLE|Direct3D11 vs_5_0 ps_5_0|\(R\)|\(TM\))/gi, '').trim();
+        gpuSpan.title = renderer;
       }
     } catch (e) {
       console.warn('Could not detect WebGL GPU info', e);
@@ -162,6 +162,11 @@ class DiagnosticsMonitor {
   startLoop() {
     const updateStats = () => {
       requestAnimationFrame(updateStats);
+      if (viewer.isContextLost || document.hidden || !this.isVisible) {
+        this.lastTime = performance.now();
+        this.frameCount = 0;
+        return;
+      }
 
       this.frameCount++;
       const now = performance.now();
