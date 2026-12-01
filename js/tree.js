@@ -1,6 +1,7 @@
 // js/tree.js
 import viewer from './viewer.js';
 import * as THREE from 'three';
+import { notify } from './tools/notifications.js';
 
 class HierarchyExplorer {
   constructor() {
@@ -402,7 +403,7 @@ class HierarchyExplorer {
 
   isolateSelected() {
     if (!this.selectedObject || !viewer.currentModel) {
-      alert('Please select an object in the tree or viewport first.');
+      notify('Please select an object in the tree or viewport first.', 'warning');
       return;
     }
 

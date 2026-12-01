@@ -1,6 +1,7 @@
 // js/tools/measure.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
+import { notify } from './notifications.js';
 
 class MeasurementTool {
   constructor() {
@@ -147,7 +148,7 @@ class MeasurementTool {
           this.points = [];
           this.clearTemp();
         } else {
-          alert('A polygon requires at least 3 points.');
+          notify('A polygon requires at least 3 points.', 'warning');
         }
       });
     }
@@ -377,7 +378,7 @@ class MeasurementTool {
     if (this.points.length < 3) return;
     const circle = this.calculateCircleFrom3Points(this.points[0], this.points[1], this.points[2]);
     if (!circle) {
-      alert('Points are collinear; cannot fit a circular arc.');
+      notify('Selected points are collinear; pick 3 non-collinear points to fit a circle.', 'warning');
       return;
     }
 

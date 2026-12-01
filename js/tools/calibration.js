@@ -1,6 +1,7 @@
 // js/tools/calibration.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
+import { notify } from './notifications.js';
 
 class CalibrationTool {
   constructor() {
@@ -212,7 +213,7 @@ class CalibrationTool {
     const targetVal = parseFloat(targetInput ? targetInput.value : 0);
 
     if (currentDist <= 0 || isNaN(targetVal) || targetVal <= 0) {
-      alert('Invalid dimension values.');
+      notify('Enter a valid positive target dimension and non-zero span.', 'warning');
       return;
     }
 

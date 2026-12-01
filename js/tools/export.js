@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import viewer from '../viewer.js';
 import { escapeHtml, sanitizeFilename, sanitizeObjName } from '../utils/sanitize.js';
+import { notify } from './notifications.js';
 
 class ExportManager {
   constructor() {
@@ -117,7 +118,7 @@ class ExportManager {
 
   exportGLTF() {
     if (!viewer.currentModel) {
-      alert('No model loaded to export.');
+      notify('Load a CAD or 3D model before exporting.', 'warning');
       return;
     }
 
@@ -153,7 +154,7 @@ class ExportManager {
 
   generateInspectionReport() {
     if (!viewer.currentModel) {
-      alert('No model loaded to generate an inspection report.');
+      notify('Load a CAD or 3D model before generating an inspection report.', 'warning');
       return;
     }
 
@@ -177,7 +178,7 @@ class ExportManager {
 
     const reportWin = window.open('', '_blank');
     if (!reportWin) {
-      alert('Popup blocker prevented report from opening. Please allow popups.');
+      notify('Popup blocker prevented report from opening. Please allow popups.', 'error');
       return;
     }
 
@@ -254,7 +255,7 @@ class ExportManager {
 
   exportSTL() {
     if (!viewer.currentModel) {
-      alert('No model loaded to export.');
+      notify('Load a CAD or 3D model before exporting.', 'warning');
       return;
     }
 
@@ -307,7 +308,7 @@ class ExportManager {
     });
 
     if (exportedTriangles === 0) {
-      alert('No visible polygon mesh geometry available to export as STL.');
+      notify('No visible polygon mesh geometry available to export as STL.', 'warning');
       return;
     }
 
@@ -318,7 +319,7 @@ class ExportManager {
 
   exportOBJ() {
     if (!viewer.currentModel) {
-      alert('No model loaded to export.');
+      notify('Load a CAD or 3D model before exporting.', 'warning');
       return;
     }
 
@@ -355,7 +356,7 @@ class ExportManager {
     });
 
     if (exportedParts === 0) {
-      alert('No visible polygon mesh geometry available to export as OBJ.');
+      notify('No visible polygon mesh geometry available to export as OBJ.', 'warning');
       return;
     }
 

@@ -1,6 +1,7 @@
 ﻿// js/tools/annotations.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
+import { notify } from './notifications.js';
 
 class AnnotationManager {
   constructor() {
@@ -414,7 +415,7 @@ class AnnotationManager {
 
   exportJSON() {
     if (this.annotations.length === 0) {
-      alert('No annotations to export.');
+      notify('No annotations available to export.', 'warning');
       return;
     }
 
