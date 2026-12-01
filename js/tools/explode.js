@@ -21,12 +21,21 @@ class ExplodeTool {
       btn.addEventListener('click', () => this.toggle());
     }
 
-    // Reset when new model loaded
+    // Reset when new model loaded or cleared
     window.addEventListener('model-loaded', () => {
       this.cacheModelMeshes();
       if (this.isActive) {
         this.resetExplosion();
       }
+    });
+
+    window.addEventListener('model-cleared', () => {
+      this.meshData = [];
+      this.explodeFactor = 0;
+      const slider = this.uiContainer?.querySelector('#explode-slider');
+      const valText = this.uiContainer?.querySelector('#explode-val');
+      if (slider) slider.value = 0;
+      if (valText) valText.textContent = '0%';
     });
   }
 
@@ -35,7 +44,10 @@ class ExplodeTool {
     panel.id = 'explode-panel';
     panel.className = 'explode-panel glass-panel hidden';
     panel.innerHTML = `
-      <div class="explode-title">Explode Assembly</div>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div class="explode-title">Explode Assembly</div>
+        <button id="explode-close-btn" class="btn-chip" title="Close Explode Panel" style="padding: 2px 8px;">✕</button>
+      </div>
       
       <div class="axis-select">
         <label><input type="radio" name="explode-axis" value="radial" checked> Radial</label>
@@ -127,10 +139,15 @@ class ExplodeTool {
     resetBtn.addEventListener('click', () => {
       this.resetExplosion();
     });
+
+    const closeBtn = panel.querySelector('#explode-close-btn');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => this.toggle(false));
+    }
   }
 
-  toggle() {
-    this.isActive = !this.isActive;
+  toggle(visible) {
+    this.isActive = visible !== undefined ? visible : !this.isActive;
     const btn = document.getElementById('tb-explode');
     if (btn) btn.classList.toggle('active', this.isActive);
 
@@ -147,7 +164,10 @@ class ExplodeTool {
     this.meshData = [];
     if (!viewer.currentModel) return;
 
+    viewer.currentModel.updateMatrixWorld(true);
     const modelBox = new THREE.Box3().setFromObject(viewer.currentModel);
+    if (modelBox.isEmpty()) return;
+
     const modelCenter = modelBox.getCenter(new THREE.Vector3());
     const modelSize = modelBox.getSize(new THREE.Vector3());
     const maxDim = Math.max(modelSize.x, modelSize.y, modelSize.z) || 10;
@@ -160,11 +180,10 @@ class ExplodeTool {
         }
 
         const meshBox = new THREE.Box3().setFromObject(child);
-        const meshCenter = meshBox.getCenter(new THREE.Vector3());
-        
-        let direction = meshCenter.clone().sub(modelCenter);
+        const meshCenter = meshBox.isEmpty() ? modelCenter.clone() : meshBox.getCenter(new THREE.Vector3());
+
+        const direction = meshCenter.clone().sub(modelCenter);
         if (direction.lengthSq() < 0.001) {
-          // If mesh is exactly at center, give a pseudo-random radial offset based on index
           const theta = (index * 137.5 * Math.PI) / 180;
           direction.set(Math.cos(theta), Math.sin(theta) * 0.5, Math.sin(theta));
         }
@@ -173,7 +192,7 @@ class ExplodeTool {
         this.meshData.push({
           mesh: child,
           origPosition: child.userData.origPosition.clone(),
-          direction: direction,
+          direction,
           distance: maxDim * 0.8
         });
         index++;
@@ -182,26 +201,38 @@ class ExplodeTool {
   }
 
   applyExplosion() {
+    if (!viewer.currentModel) return;
     if (this.meshData.length === 0) {
       this.cacheModelMeshes();
     }
 
+    viewer.currentModel.updateMatrixWorld(true);
+
     this.meshData.forEach((item) => {
       const { mesh, origPosition, direction, distance } = item;
-      const targetPos = origPosition.clone();
       const offsetMag = distance * this.explodeFactor;
+      const worldDelta = new THREE.Vector3();
 
       if (this.explodeAxis === 'radial') {
-        targetPos.addScaledVector(direction, offsetMag);
+        worldDelta.copy(direction).multiplyScalar(offsetMag);
       } else if (this.explodeAxis === 'x') {
-        targetPos.x += Math.sign(direction.x || 1) * offsetMag;
+        worldDelta.x = (direction.x >= 0 ? 1 : -1) * offsetMag;
       } else if (this.explodeAxis === 'y') {
-        targetPos.y += Math.sign(direction.y || 1) * offsetMag;
+        worldDelta.y = (direction.y >= 0 ? 1 : -1) * offsetMag;
       } else if (this.explodeAxis === 'z') {
-        targetPos.z += Math.sign(direction.z || 1) * offsetMag;
+        worldDelta.z = (direction.z >= 0 ? 1 : -1) * offsetMag;
       }
 
-      mesh.position.copy(targetPos);
+      const worldTarget = origPosition.clone();
+      if (mesh.parent) {
+        worldTarget.applyMatrix4(mesh.parent.matrixWorld);
+        worldTarget.add(worldDelta);
+        mesh.parent.worldToLocal(worldTarget);
+      } else {
+        worldTarget.add(worldDelta);
+      }
+
+      mesh.position.copy(worldTarget);
     });
   }
 
