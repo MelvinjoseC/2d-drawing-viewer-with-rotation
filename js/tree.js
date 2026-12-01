@@ -108,15 +108,23 @@ class HierarchyExplorer {
       iconSvg = '<svg class="tree-node-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'; // Group (folder)
     }
 
-    content.innerHTML = `
-      ${iconSvg}
-      <span class="node-name">${object.name || object.type || 'Object'}</span>
-      <button class="node-vis-btn" title="Toggle Part Visibility" style="background:none; border:none; color:var(--text-secondary); cursor:pointer; margin-left:auto; font-size: 0.85rem; padding: 2px 4px;">👁️</button>
-    `;
+    content.innerHTML = iconSvg;
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'node-name';
+    nameSpan.textContent = object.name || object.type || 'Object';
+
+    const visBtn = document.createElement('button');
+    visBtn.className = 'node-vis-btn';
+    visBtn.title = 'Toggle Part Visibility';
+    visBtn.style.cssText = 'background:none; border:none; color:var(--text-secondary); cursor:pointer; margin-left:auto; font-size: 0.85rem; padding: 2px 4px;';
+    visBtn.textContent = '👁️';
+
+    content.appendChild(nameSpan);
+    content.appendChild(visBtn);
 
     li.appendChild(content);
 
-    const visBtn = content.querySelector('.node-vis-btn');
     if (visBtn) {
       visBtn.addEventListener('click', (e) => {
         e.stopPropagation();

@@ -1,10 +1,15 @@
 // js/tools/bookmarks.js
 import * as THREE from 'three';
 import viewer from '../viewer.js';
+import { safeJsonParse } from '../utils/sanitize.js';
 
 class ViewpointBookmarks {
   constructor() {
-    this.bookmarks = JSON.parse(localStorage.getItem('aeroview-bookmarks') || '[]');
+    const raw = localStorage.getItem('aeroview-bookmarks');
+    const parsed = safeJsonParse(raw, [], Array.isArray);
+    this.bookmarks = parsed.filter(
+      (b) => b && typeof b.name === 'string' && b.pos && b.target && b.up
+    );
     this.panelElement = null;
     this.init();
   }
@@ -129,11 +134,20 @@ class ViewpointBookmarks {
     const saveBtn = document.getElementById('bookmark-save-btn');
     const nameInput = document.getElementById('bookmark-name-input');
     if (saveBtn) {
-      saveBtn.addEventListener('click', () => {
+      const submitBookmark = () => {
         const name = (nameInput && nameInput.value.trim()) ? nameInput.value.trim() : `View ${this.bookmarks.length + 1}`;
         this.saveCurrentView(name);
         if (nameInput) nameInput.value = '';
-      });
+      };
+      saveBtn.addEventListener('click', submitBookmark);
+      if (nameInput) {
+        nameInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            submitBookmark();
+          }
+        });
+      }
     }
   }
 
@@ -192,16 +206,21 @@ class ViewpointBookmarks {
     this.bookmarks.forEach(bm => {
       const li = document.createElement('li');
       li.className = 'bookmark-item';
-      li.innerHTML = `
-        <span class="bookmark-name">🔍 ${bm.name}</span>
-        <button class="bookmark-del" title="Delete">✕</button>
-      `;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'bookmark-name';
+      nameSpan.textContent = `🔍 ${bm.name}`;
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'bookmark-del';
+      delBtn.title = 'Delete';
+      delBtn.textContent = '✕';
+
+      li.appendChild(nameSpan);
+      li.appendChild(delBtn);
 
       li.addEventListener('click', () => this.applyBookmark(bm));
-      const delBtn = li.querySelector('.bookmark-del');
-      if (delBtn) {
-        delBtn.addEventListener('click', (e) => this.deleteBookmark(bm.id, e));
-      }
+      delBtn.addEventListener('click', (e) => this.deleteBookmark(bm.id, e));
 
       list.appendChild(li);
     });

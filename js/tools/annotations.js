@@ -365,16 +365,32 @@ class AnnotationManager {
     }
 
     list.innerHTML = '';
+    const allowedSeverities = new Set(['info', 'warning', 'critical']);
     this.annotations.forEach((item) => {
+      const safeSeverity = allowedSeverities.has(item.severity) ? item.severity : 'info';
       const card = document.createElement('div');
       card.className = 'annot-item-card';
-      card.innerHTML = `
-        <div class="annot-item-header">
-          <span class="annot-badge ${item.severity}">#${item.id} ${item.severity.toUpperCase()}</span>
-          <span class="annot-item-title">${item.title}</span>
-        </div>
-        <div class="annot-item-desc">${item.description}</div>
-      `;
+
+      const header = document.createElement('div');
+      header.className = 'annot-item-header';
+
+      const badge = document.createElement('span');
+      badge.className = `annot-badge ${safeSeverity}`;
+      badge.textContent = `#${item.id} ${safeSeverity.toUpperCase()}`;
+
+      const titleEl = document.createElement('span');
+      titleEl.className = 'annot-item-title';
+      titleEl.textContent = item.title;
+
+      header.appendChild(badge);
+      header.appendChild(titleEl);
+
+      const descEl = document.createElement('div');
+      descEl.className = 'annot-item-desc';
+      descEl.textContent = item.description;
+
+      card.appendChild(header);
+      card.appendChild(descEl);
 
       card.addEventListener('click', () => {
         this.focusAnnotation(item);
@@ -417,7 +433,10 @@ class AnnotationManager {
   clearAll() {
     while (this.annotationGroup.children.length > 0) {
       const child = this.annotationGroup.children[0];
-      if (child.material) child.material.dispose();
+      if (child.material) {
+        if (child.material.map) child.material.map.dispose();
+        child.material.dispose();
+      }
       this.annotationGroup.remove(child);
     }
     this.annotations = [];

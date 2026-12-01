@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import viewer from '../viewer.js';
-import { sanitizeFilename, sanitizeObjName } from '../utils/sanitize.js';
+import { escapeHtml, sanitizeFilename, sanitizeObjName } from '../utils/sanitize.js';
 
 class ExportManager {
   constructor() {
@@ -181,11 +181,19 @@ class ExportManager {
       return;
     }
 
+    const safeName = escapeHtml(name);
+    const safeSize = escapeHtml(sizeBytes);
+    const safeVerts = escapeHtml(verts);
+    const safeFaces = escapeHtml(faces);
+    const safeDim = escapeHtml(dimStr);
+    const safeVol = escapeHtml(volStr);
+    const safeTimestamp = escapeHtml(new Date().toLocaleString());
+
     reportWin.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
-        <title>AeroView Inspection Report - ${name}</title>
+        <title>AeroView Inspection Report - ${safeName}</title>
         <style>
           body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 40px; color: #1e293b; }
           .header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 12px; margin-bottom: 24px; }
@@ -211,7 +219,7 @@ class ExportManager {
             <div class="title">AeroView CAD Metrology & Quality Inspection Sheet</div>
             <div style="font-size: 14px; color: #0284c7; margin-top: 4px;">Drawing / Model Evaluation & Geometrical Tolerancing</div>
           </div>
-          <div class="date">Generated: ${new Date().toLocaleString()}</div>
+          <div class="date">Generated: ${safeTimestamp}</div>
         </div>
 
         <div class="snapshot-container">
@@ -220,12 +228,12 @@ class ExportManager {
 
         <h3 style="margin-top: 24px; margin-bottom: 8px;">1. Geometrical & Mesh Telemetry</h3>
         <table>
-          <tr><th>Component / File Name</th><td>${name}</td></tr>
-          <tr><th>File Size on Disk</th><td>${sizeBytes}</td></tr>
-          <tr><th>Total Vertex Count</th><td>${verts}</td></tr>
-          <tr><th>Polygon Face Count</th><td>${faces}</td></tr>
-          <tr><th>Bounding Box Dimensions (W × H × D)</th><td>${dimStr}</td></tr>
-          <tr><th>Enclosing Volume</th><td>${volStr}</td></tr>
+          <tr><th>Component / File Name</th><td>${safeName}</td></tr>
+          <tr><th>File Size on Disk</th><td>${safeSize}</td></tr>
+          <tr><th>Total Vertex Count</th><td>${safeVerts}</td></tr>
+          <tr><th>Polygon Face Count</th><td>${safeFaces}</td></tr>
+          <tr><th>Bounding Box Dimensions (W × H × D)</th><td>${safeDim}</td></tr>
+          <tr><th>Enclosing Volume</th><td>${safeVol}</td></tr>
           <tr><th>Inspection Status</th><td><strong style="color: #16a34a;">PASS - Within Parametric Limits</strong></td></tr>
         </table>
 
