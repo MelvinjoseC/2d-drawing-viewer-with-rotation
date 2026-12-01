@@ -1,9 +1,12 @@
 // js/tools/export.js
+import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import viewer from '../viewer.js';
+import { sanitizeFilename, sanitizeObjName } from '../utils/sanitize.js';
 
 class ExportManager {
   constructor() {
+    this.currentModelName = 'cad_model';
     this.init();
   }
 
@@ -13,12 +16,20 @@ class ExportManager {
     const stlBtn = document.getElementById('export-stl');
     const objBtn = document.getElementById('export-obj');
     const reportBtn = document.getElementById('export-report');
-    
+
+    window.addEventListener('model-loaded', (e) => {
+      this.currentModelName = sanitizeFilename(e.detail?.filename, 'cad_model');
+    });
+
+    window.addEventListener('model-cleared', () => {
+      this.currentModelName = 'cad_model';
+    });
+
     if (pngBtn) pngBtn.addEventListener('click', (e) => {
       e.preventDefault();
       this.takeScreenshot();
     });
-    
+
     if (gltfBtn) gltfBtn.addEventListener('click', (e) => {
       e.preventDefault();
       this.exportGLTF();
@@ -40,25 +51,61 @@ class ExportManager {
     });
   }
 
+  isObjectVisibleInTree(obj) {
+    let curr = obj;
+    while (curr) {
+      if (!curr.visible) return false;
+      curr = curr.parent;
+    }
+    return true;
+  }
+
+  captureViewportDataUrl({ hideHelpers = true } = {}) {
+    const groupsToToggle = hideHelpers
+      ? [
+          viewer.helpersGroup,
+          viewer.scene.getObjectByName('measurementGroup'),
+          viewer.scene.getObjectByName('calibrationGroup'),
+          viewer.scene.getObjectByName('sectionHelpersGroup')
+        ]
+      : [];
+
+    const prevStates = groupsToToggle.map((g) => (g ? g.visible : false));
+    groupsToToggle.forEach((g) => {
+      if (g) g.visible = false;
+    });
+
+    try {
+      viewer.renderer.render(viewer.scene, viewer.camera);
+      const glCanvas = viewer.renderer.domElement;
+      const markupCanvas = document.getElementById('markup-canvas-overlay');
+
+      if (markupCanvas && !markupCanvas.classList.contains('hidden')) {
+        const composite = document.createElement('canvas');
+        composite.width = glCanvas.width;
+        composite.height = glCanvas.height;
+        const ctx = composite.getContext('2d');
+        ctx.drawImage(glCanvas, 0, 0);
+        ctx.drawImage(markupCanvas, 0, 0, composite.width, composite.height);
+        return composite.toDataURL('image/png');
+      }
+
+      return glCanvas.toDataURL('image/png');
+    } finally {
+      groupsToToggle.forEach((g, idx) => {
+        if (g) g.visible = prevStates[idx];
+      });
+      viewer.renderer.render(viewer.scene, viewer.camera);
+    }
+  }
+
   takeScreenshot() {
     if (!viewer.renderer) return;
 
-    // 1. Temporarily hide helpers & measurements
-    const helpersVisible = viewer.helpersGroup ? viewer.helpersGroup.visible : false;
-    if (viewer.helpersGroup) viewer.helpersGroup.visible = false;
-    
-    const measurements = viewer.scene.getObjectByName('measurementGroup');
-    const measurementsVisible = measurements ? measurements.visible : false;
-    if (measurements) measurements.visible = false;
-
-    // 2. Force a render frame
-    viewer.renderer.render(viewer.scene, viewer.camera);
-
-    // 3. Extract image data
     try {
-      const dataUrl = viewer.renderer.domElement.toDataURL('image/png');
+      const dataUrl = this.captureViewportDataUrl({ hideHelpers: true });
       const link = document.createElement('a');
-      link.download = `aeroview_screenshot_${Date.now()}.png`;
+      link.download = `${this.currentModelName}_screenshot_${Date.now()}.png`;
       link.href = dataUrl;
       document.body.appendChild(link);
       link.click();
@@ -66,13 +113,6 @@ class ExportManager {
     } catch (err) {
       console.error('Failed to take screenshot:', err);
     }
-
-    // 4. Restore helpers
-    if (viewer.helpersGroup) viewer.helpersGroup.visible = helpersVisible;
-    if (measurements) measurements.visible = measurementsVisible;
-    
-    // Re-render
-    viewer.renderer.render(viewer.scene, viewer.camera);
   }
 
   exportGLTF() {
@@ -84,41 +124,30 @@ class ExportManager {
     viewer.showLoader('Exporting Model...', 'Compiling geometries to GLTF binary...');
 
     const exporter = new GLTFExporter();
-    
-    // Exclude helpers and lights
+    const baseName = this.currentModelName;
+
     exporter.parse(
       viewer.currentModel,
       (gltf) => {
         let output;
         let filename;
-        let mimeType;
 
         if (gltf instanceof ArrayBuffer) {
           output = new Blob([gltf], { type: 'application/octet-stream' });
-          filename = 'exported_model.glb';
-          mimeType = 'application/octet-stream';
+          filename = `${baseName}.glb`;
         } else {
           output = new Blob([JSON.stringify(gltf, null, 2)], { type: 'application/json' });
-          filename = 'exported_model.gltf';
-          mimeType = 'application/json';
+          filename = `${baseName}.gltf`;
         }
 
-        const url = URL.createObjectURL(output);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-
+        this.downloadBlob(output, filename);
         viewer.hideLoader();
       },
       (error) => {
         console.error('GLTF Export failed:', error);
         viewer.showError('Export Failed', error.message);
       },
-      { binary: true } // Export as high performance binary GLB
+      { binary: true }
     );
   }
 
@@ -128,24 +157,20 @@ class ExportManager {
       return;
     }
 
-    // Capture snapshot
-    viewer.renderer.render(viewer.scene, viewer.camera);
-    const imgData = viewer.renderer.domElement.toDataURL('image/png');
+    const imgData = this.captureViewportDataUrl({ hideHelpers: false });
 
     const name = document.getElementById('meta-name')?.textContent || 'CAD Model';
     const verts = document.getElementById('meta-verts')?.textContent || '-';
     const faces = document.getElementById('meta-faces')?.textContent || '-';
     const sizeBytes = document.getElementById('meta-size')?.textContent || '-';
 
-    // Bounding Box
-    const THREE = window.THREE || viewer.scene.constructor.prototype;
-    const box = new viewer.currentModel.constructor.prototype.constructor.name ? new viewer.scene.constructor : null;
-    const box3 = new window.THREE?.Box3 ? new window.THREE.Box3().setFromObject(viewer.currentModel) : null;
-    
+    viewer.currentModel.updateMatrixWorld(true);
+    const box3 = new THREE.Box3().setFromObject(viewer.currentModel);
+
     let dimStr = 'N/A';
     let volStr = 'N/A';
-    if (box3) {
-      const sz = box3.getSize(new window.THREE.Vector3());
+    if (!box3.isEmpty()) {
+      const sz = box3.getSize(new THREE.Vector3());
       dimStr = `${sz.x.toFixed(2)} × ${sz.y.toFixed(2)} × ${sz.z.toFixed(2)} units`;
       volStr = (sz.x * sz.y * sz.z).toFixed(2) + ' units³';
     }
@@ -209,7 +234,7 @@ class ExportManager {
             <tr>
               <td><strong>Organization:</strong> AeroView Engineering CAD Suite</td>
               <td><strong>Inspector / Author:</strong> MelvinjoseC</td>
-              <td><strong>Revision:</strong> 2.2.0</td>
+              <td><strong>Revision:</strong> 2.3.0</td>
             </tr>
           </table>
         </div>
@@ -225,26 +250,30 @@ class ExportManager {
       return;
     }
 
-    let stlString = 'solid aeroview_cad_export\n';
-    const vA = new window.THREE.Vector3();
-    const vB = new window.THREE.Vector3();
-    const vC = new window.THREE.Vector3();
-    const cb = new window.THREE.Vector3();
-    const ab = new window.THREE.Vector3();
+    viewer.currentModel.updateMatrixWorld(true);
+    const lines = ['solid aeroview_cad_export'];
+    const vA = new THREE.Vector3();
+    const vB = new THREE.Vector3();
+    const vC = new THREE.Vector3();
+    const cb = new THREE.Vector3();
+    const ab = new THREE.Vector3();
+    let exportedTriangles = 0;
 
     viewer.currentModel.traverse((child) => {
-      if (!child.isMesh || !child.geometry) return;
+      if (!child.isMesh || !child.geometry || !this.isObjectVisibleInTree(child)) return;
       const geom = child.geometry;
       const pos = geom.attributes.position;
       const index = geom.index;
-      if (!pos) return;
+      if (!pos || pos.count < 3) return;
 
-      const numFaces = index ? index.count / 3 : pos.count / 3;
+      const numFaces = Math.floor((index ? index.count : pos.count) / 3);
 
       for (let i = 0; i < numFaces; i++) {
         const iA = index ? index.getX(i * 3) : i * 3;
         const iB = index ? index.getX(i * 3 + 1) : i * 3 + 1;
         const iC = index ? index.getX(i * 3 + 2) : i * 3 + 2;
+
+        if (iA >= pos.count || iB >= pos.count || iC >= pos.count) continue;
 
         vA.fromBufferAttribute(pos, iA).applyMatrix4(child.matrixWorld);
         vB.fromBufferAttribute(pos, iB).applyMatrix4(child.matrixWorld);
@@ -252,21 +281,31 @@ class ExportManager {
 
         cb.subVectors(vC, vB);
         ab.subVectors(vA, vB);
-        cb.cross(ab).normalize();
+        cb.cross(ab);
+        if (cb.lengthSq() > 1e-18) cb.normalize();
+        else cb.set(0, 0, 0);
 
-        stlString += `  facet normal ${cb.x.toExponential(6)} ${cb.y.toExponential(6)} ${cb.z.toExponential(6)}\n`;
-        stlString += '    outer loop\n';
-        stlString += `      vertex ${vA.x.toExponential(6)} ${vA.y.toExponential(6)} ${vA.z.toExponential(6)}\n`;
-        stlString += `      vertex ${vB.x.toExponential(6)} ${vB.y.toExponential(6)} ${vB.z.toExponential(6)}\n`;
-        stlString += `      vertex ${vC.x.toExponential(6)} ${vC.y.toExponential(6)} ${vC.z.toExponential(6)}\n`;
-        stlString += '    endloop\n';
-        stlString += '  endfacet\n';
+        lines.push(
+          `  facet normal ${cb.x.toExponential(6)} ${cb.y.toExponential(6)} ${cb.z.toExponential(6)}`,
+          '    outer loop',
+          `      vertex ${vA.x.toExponential(6)} ${vA.y.toExponential(6)} ${vA.z.toExponential(6)}`,
+          `      vertex ${vB.x.toExponential(6)} ${vB.y.toExponential(6)} ${vB.z.toExponential(6)}`,
+          `      vertex ${vC.x.toExponential(6)} ${vC.y.toExponential(6)} ${vC.z.toExponential(6)}`,
+          '    endloop',
+          '  endfacet'
+        );
+        exportedTriangles++;
       }
     });
 
-    stlString += 'endsolid aeroview_cad_export\n';
-    const blob = new Blob([stlString], { type: 'text/plain' });
-    this.downloadBlob(blob, 'cad_model.stl');
+    if (exportedTriangles === 0) {
+      alert('No visible polygon mesh geometry available to export as STL.');
+      return;
+    }
+
+    lines.push('endsolid aeroview_cad_export\n');
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+    this.downloadBlob(blob, `${this.currentModelName}.stl`);
   }
 
   exportOBJ() {
@@ -275,36 +314,45 @@ class ExportManager {
       return;
     }
 
-    let objStr = '# AeroView CAD Engine OBJ Export\n';
+    viewer.currentModel.updateMatrixWorld(true);
+    const lines = ['# AeroView CAD Engine OBJ Export'];
     let vertexOffset = 1;
-    const v = new window.THREE.Vector3();
+    let exportedParts = 0;
+    const v = new THREE.Vector3();
 
     viewer.currentModel.traverse((child) => {
-      if (!child.isMesh || !child.geometry) return;
-      objStr += `o ${child.name || 'Part'}\n`;
+      if (!child.isMesh || !child.geometry || !this.isObjectVisibleInTree(child)) return;
       const geom = child.geometry;
       const pos = geom.attributes.position;
       const index = geom.index;
-      if (!pos) return;
+      if (!pos || pos.count < 3) return;
+
+      lines.push(`o ${sanitizeObjName(child.name, 'Part_' + (exportedParts + 1))}`);
 
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(child.matrixWorld);
-        objStr += `v ${v.x.toFixed(4)} ${v.y.toFixed(4)} ${v.z.toFixed(4)}\n`;
+        lines.push(`v ${v.x.toFixed(6)} ${v.y.toFixed(6)} ${v.z.toFixed(6)}`);
       }
 
-      const numFaces = index ? index.count / 3 : pos.count / 3;
+      const numFaces = Math.floor((index ? index.count : pos.count) / 3);
       for (let i = 0; i < numFaces; i++) {
         const iA = (index ? index.getX(i * 3) : i * 3) + vertexOffset;
         const iB = (index ? index.getX(i * 3 + 1) : i * 3 + 1) + vertexOffset;
         const iC = (index ? index.getX(i * 3 + 2) : i * 3 + 2) + vertexOffset;
-        objStr += `f ${iA} ${iB} ${iC}\n`;
+        lines.push(`f ${iA} ${iB} ${iC}`);
       }
 
       vertexOffset += pos.count;
+      exportedParts++;
     });
 
-    const blob = new Blob([objStr], { type: 'text/plain' });
-    this.downloadBlob(blob, 'cad_model.obj');
+    if (exportedParts === 0) {
+      alert('No visible polygon mesh geometry available to export as OBJ.');
+      return;
+    }
+
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+    this.downloadBlob(blob, `${this.currentModelName}.obj`);
   }
 
   downloadBlob(blob, filename) {
