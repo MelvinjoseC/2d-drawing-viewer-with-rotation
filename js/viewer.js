@@ -10,6 +10,7 @@ import { loadDAEModel } from './loaders/dae-loader.js';
 import { load3DSModel } from './loaders/tds-loader.js';
 import { loadDXFModel } from './loaders/dxf-loader.js';
 import { loadSTEPOrIGESModel } from './loaders/step-loader.js';
+import { computePerspectiveFitDistance, slerpUnitVectors } from './utils/cad-math.js';
 
 class CADViewer {
   constructor() {
@@ -553,8 +554,8 @@ class CADViewer {
   }
 
   onWindowResize() {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const width = Math.max(1, this.container.clientWidth);
+    const height = Math.max(1, this.container.clientHeight);
     const aspect = width / height;
     
     // Update Perspective Camera
@@ -562,7 +563,7 @@ class CADViewer {
     this.cameraPersp.updateProjectionMatrix();
     
     // Update Orthographic Camera
-    const frustumSize = this.cameraOrtho.top - this.cameraOrtho.bottom; // preserve height frustum
+    const frustumSize = Math.max(0.1, this.cameraOrtho.top - this.cameraOrtho.bottom);
     this.cameraOrtho.left = -frustumSize * aspect / 2;
     this.cameraOrtho.right = frustumSize * aspect / 2;
     this.cameraOrtho.updateProjectionMatrix();
@@ -571,73 +572,99 @@ class CADViewer {
   }
 
   setCameraMode(mode) {
+    if (this._cameraAnimation) {
+      cancelAnimationFrame(this._cameraAnimation);
+      this._cameraAnimation = null;
+    }
+
     const oldPosition = this.camera.position.clone();
     const oldTarget = this.controls.target.clone();
-    
-    if (mode === 'orthographic') {
-      this.camera = this.cameraOrtho;
-    } else {
-      this.camera = this.cameraPersp;
-    }
-    
-    this.camera.position.copy(oldPosition);
-    this.controls.object = this.camera;
-    this.controls.target.copy(oldTarget);
-    this.controls.update();
-  }
+    const oldUp = this.camera.up.clone();
+    const aspect = Math.max(1, this.container.clientWidth) / Math.max(1, this.container.clientHeight);
 
-  fitToView(object) {
-    if (!object) return;
-    
-    const box = new THREE.Box3().setFromObject(object);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    
-    // Reset controls target
-    this.controls.target.copy(center);
-    
-    const maxDim = Math.max(size.x, size.y, size.z);
-    
-    if (this.camera instanceof THREE.PerspectiveCamera) {
-      const fov = this.camera.fov * (Math.PI / 180);
-      let cameraZ = Math.abs(maxDim / 4 * Math.tan(fov * 2));
-      
-      // Keep camera distance proportional
-      cameraZ = Math.max(cameraZ, maxDim * 1.5);
-      
-      this.camera.position.set(center.x + cameraZ, center.y + cameraZ, center.z + cameraZ);
-      this.camera.lookAt(center);
-      
-      // Update camera clip planes to encompass the bounding box
-      const minDistance = maxDim / 100;
-      this.camera.near = Math.max(0.1, minDistance);
-      this.camera.far = cameraZ * 10;
-      this.camera.updateProjectionMatrix();
-    } else {
-      // Orthographic camera sizing
-      const aspect = this.container.clientWidth / this.container.clientHeight;
-      const padding = 1.2;
-      const frustumSize = maxDim * padding;
-      
+    if (mode === 'orthographic') {
+      const dist = Math.max(0.1, oldPosition.distanceTo(oldTarget));
+      const fovRad = (this.cameraPersp.fov * Math.PI) / 180;
+      const frustumSize = Math.max(0.5, 2 * dist * Math.tan(fovRad / 2));
+
       this.cameraOrtho.left = -frustumSize * aspect / 2;
       this.cameraOrtho.right = frustumSize * aspect / 2;
       this.cameraOrtho.top = frustumSize / 2;
       this.cameraOrtho.bottom = -frustumSize / 2;
-      this.cameraOrtho.near = 0.1;
-      this.cameraOrtho.far = maxDim * 10;
-      
+      this.cameraOrtho.zoom = 1;
+      this.cameraOrtho.near = 0.01;
+      this.cameraOrtho.far = Math.max(1000, dist * 20);
+      this.cameraOrtho.updateProjectionMatrix();
+      this.camera = this.cameraOrtho;
+    } else {
+      this.cameraPersp.aspect = aspect;
+      this.cameraPersp.updateProjectionMatrix();
+      this.camera = this.cameraPersp;
+    }
+
+    this.camera.position.copy(oldPosition);
+    this.camera.up.copy(oldUp);
+    this.camera.lookAt(oldTarget);
+    this.controls.object = this.camera;
+    this.controls.target.copy(oldTarget);
+    this.controls.update();
+
+    const cameraBtn = document.getElementById('tb-camera');
+    if (cameraBtn) {
+      cameraBtn.classList.toggle('active', mode === 'orthographic');
+    }
+  }
+
+  fitToView(object) {
+    if (!object) return;
+
+    object.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(object);
+    const isEmpty = box.isEmpty();
+    const size = isEmpty ? new THREE.Vector3(10, 10, 10) : box.getSize(new THREE.Vector3());
+    const center = isEmpty ? new THREE.Vector3(0, 0, 0) : box.getCenter(new THREE.Vector3());
+
+    // Reset controls target
+    this.controls.target.copy(center);
+    this.camera.up.set(0, 1, 0);
+
+    const maxDim = Math.max(size.x, size.y, size.z, 0.1);
+    const aspect = Math.max(1, this.container.clientWidth) / Math.max(1, this.container.clientHeight);
+
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      const cameraDist = computePerspectiveFitDistance(size, this.camera.fov, aspect, 1.35);
+      const offsetDir = new THREE.Vector3(1, 0.8, 1).normalize();
+      this.camera.position.copy(center).addScaledVector(offsetDir, cameraDist);
+      this.camera.lookAt(center);
+
+      this.camera.near = Math.max(0.01, maxDim / 200);
+      this.camera.far = Math.max(1000, cameraDist * 20);
+      this.camera.updateProjectionMatrix();
+    } else {
+      const padding = 1.3;
+      const frustumSize = maxDim * padding;
+
+      this.cameraOrtho.left = -frustumSize * aspect / 2;
+      this.cameraOrtho.right = frustumSize * aspect / 2;
+      this.cameraOrtho.top = frustumSize / 2;
+      this.cameraOrtho.bottom = -frustumSize / 2;
+      this.cameraOrtho.zoom = 1;
+      this.cameraOrtho.near = 0.01;
+      this.cameraOrtho.far = Math.max(1000, maxDim * 20);
+
       this.cameraOrtho.position.set(center.x, center.y, center.z + maxDim * 2);
       this.cameraOrtho.lookAt(center);
       this.cameraOrtho.updateProjectionMatrix();
     }
-    
+
     this.controls.update();
   }
 
   /**
-   * Smoothly animate camera to a target position, target lookAt, and target up vector
+   * Smoothly animate camera to a target position, target lookAt, and target up vector.
+   * Uses spherical vector interpolation to keep 180-degree flips smooth and non-singular.
    */
-  animateCamera(targetPos, targetLookAt, targetUp = new THREE.Vector3(0, 1, 0), duration = 400) {
+  animateCamera(targetPos, targetLookAt, targetUp = new THREE.Vector3(0, 1, 0), duration = 400, orbitAxis = null) {
     if (this._cameraAnimation) {
       cancelAnimationFrame(this._cameraAnimation);
       this._cameraAnimation = null;
@@ -645,20 +672,36 @@ class CADViewer {
 
     const startPos = this.camera.position.clone();
     const startTarget = this.controls.target.clone();
-    const startUp = this.camera.up.clone();
-    const startTime = performance.now();
+    const startUp = this.camera.up.clone().normalize();
+    const endUp = targetUp.clone().normalize();
 
-    // Ease-out cubic curve
+    const startOffset = startPos.clone().sub(startTarget);
+    const endOffset = targetPos.clone().sub(targetLookAt);
+    const startDist = startOffset.length();
+    const endDist = endOffset.length();
+    const startDir = startDist > 1e-6 ? startOffset.clone().divideScalar(startDist) : new THREE.Vector3(0, 0, 1);
+    const endDir = endDist > 1e-6 ? endOffset.clone().divideScalar(endDist) : startDir.clone();
+
+    const fallbackAxis = orbitAxis || startUp;
+    const startTime = performance.now();
     const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
     const step = (currentTime) => {
       const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / duration, 1.0);
+      const progress = Math.min(elapsed / Math.max(1, duration), 1.0);
       const eased = easeOutCubic(progress);
 
-      this.camera.position.lerpVectors(startPos, targetPos, eased);
       this.controls.target.lerpVectors(startTarget, targetLookAt, eased);
-      this.camera.up.lerpVectors(startUp, targetUp, eased).normalize();
+
+      const interpDir = slerpUnitVectors(startDir, endDir, eased, fallbackAxis);
+      const interpDist = startDist + (endDist - startDist) * eased;
+      this.camera.position.copy(this.controls.target).add(
+        new THREE.Vector3(interpDir.x, interpDir.y, interpDir.z).multiplyScalar(interpDist)
+      );
+
+      const viewFallback = new THREE.Vector3(interpDir.x, interpDir.y, interpDir.z);
+      const interpUp = slerpUnitVectors(startUp, endUp, eased, viewFallback);
+      this.camera.up.set(interpUp.x, interpUp.y, interpUp.z).normalize();
 
       this.camera.lookAt(this.controls.target);
       this.controls.update();
@@ -668,7 +711,8 @@ class CADViewer {
       } else {
         this.camera.position.copy(targetPos);
         this.controls.target.copy(targetLookAt);
-        this.camera.up.copy(targetUp);
+        this.camera.up.copy(endUp);
+        this.camera.lookAt(this.controls.target);
         this.controls.update();
         this._cameraAnimation = null;
       }
@@ -694,7 +738,7 @@ class CADViewer {
     offset.applyAxisAngle(viewDir, angle);
     const targetPos = currentTarget.clone().add(offset);
 
-    this.animateCamera(targetPos, currentTarget, newUp, 300);
+    this.animateCamera(targetPos, currentTarget, newUp, 300, viewDir);
   }
 
   /**
@@ -705,7 +749,7 @@ class CADViewer {
     const offset = this.camera.position.clone().sub(target);
     offset.applyAxisAngle(this.camera.up, Math.PI);
     const targetPos = target.clone().add(offset);
-    this.animateCamera(targetPos, target, this.camera.up.clone(), 350);
+    this.animateCamera(targetPos, target, this.camera.up.clone(), 350, this.camera.up.clone());
   }
 
   /**
@@ -720,7 +764,7 @@ class CADViewer {
     offset.applyAxisAngle(right, Math.PI);
     const targetPos = target.clone().add(offset);
     const newUp = this.camera.up.clone().negate();
-    this.animateCamera(targetPos, target, newUp, 350);
+    this.animateCamera(targetPos, target, newUp, 350, right);
   }
 
   /**
