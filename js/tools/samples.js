@@ -82,6 +82,8 @@ class SampleModelsCatalog {
   }
 
   loadSample(key) {
+    const dropZone = document.getElementById('drop-zone');
+    if (dropZone) dropZone.classList.remove('active');
     viewer.showLoader('Generating CAD Model...', 'Synthesizing parametric geometry...');
     viewer.clearCurrentModel();
 

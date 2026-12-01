@@ -26,6 +26,10 @@ class AnimationController {
     window.addEventListener('model-animations-ready', (e) => {
       this.setupAnimations(e.detail.names);
     });
+
+    window.addEventListener('model-cleared', () => {
+      this.resetAnimations();
+    });
     
     // Run update loop for timeline slider
     this.updateTimeline();
@@ -103,6 +107,17 @@ class AnimationController {
     
     // Show panel
     this.container.classList.remove('hidden');
+  }
+
+  resetAnimations() {
+    this.activeMixer = null;
+    this.activeAction = null;
+    this.animations = [];
+    this.isPlaying = false;
+    if (this.clipSelector) this.clipSelector.innerHTML = '';
+    if (this.timelineSlider) this.timelineSlider.value = 0;
+    if (this.timeIndicator) this.timeIndicator.textContent = '0:00 / 0:00';
+    if (this.container) this.container.classList.add('hidden');
   }
 
   togglePlay() {

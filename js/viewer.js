@@ -101,10 +101,12 @@ class CADViewer {
       console.info('WebGL context successfully restored.');
       this.isContextLost = false;
       this.hideLoader();
+      this.disposeSceneGroups();
       this.setupLighting();
       this.setupHelpers();
       if (this.currentModel) {
         this.fitToView(this.currentModel);
+        this.updateShadowCamera(this.currentModel);
       }
     });
 
@@ -112,36 +114,80 @@ class CADViewer {
     this.animate();
   }
 
+  disposeSceneGroups() {
+    if (this.lightsGroup) {
+      this.scene.remove(this.lightsGroup);
+      this.lightsGroup = null;
+    }
+    if (this.helpersGroup) {
+      this.helpersGroup.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+          else child.material.dispose();
+        }
+      });
+      this.scene.remove(this.helpersGroup);
+      this.helpersGroup = null;
+    }
+  }
+
   initUploadHandlers() {
     const dropZone = document.getElementById('drop-zone');
     const fileInput = document.getElementById('file-input');
-    const browseBtn = document.querySelector('.btn-primary');
+    const browseBtn = document.querySelector('#drop-zone .btn-primary');
 
     if (browseBtn && fileInput) {
-      browseBtn.addEventListener('click', () => fileInput.click());
+      browseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fileInput.click();
+      });
       fileInput.addEventListener('change', (e) => {
         if (e.target.files.length > 0) {
           this.loadFiles(Array.from(e.target.files));
+          e.target.value = '';
         }
       });
     }
 
-    // Drag-and-drop zone events
-    window.addEventListener('dragover', (e) => {
+    if (!dropZone) return;
+
+    // Allow dismissing the overlay if a model is already loaded
+    dropZone.addEventListener('click', (e) => {
+      if (e.target === dropZone && this.currentModel) {
+        dropZone.classList.remove('active');
+      }
+    });
+
+    // Drag-and-drop zone events with depth counter to eliminate child-element flicker
+    let dragDepth = 0;
+
+    window.addEventListener('dragenter', (e) => {
       e.preventDefault();
+      dragDepth++;
       dropZone.classList.add('active');
     });
 
-    dropZone.addEventListener('dragleave', (e) => {
+    window.addEventListener('dragover', (e) => {
       e.preventDefault();
-      dropZone.classList.remove('active');
     });
 
-    dropZone.addEventListener('drop', (e) => {
+    window.addEventListener('dragleave', (e) => {
       e.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0 && this.currentModel) {
+        dropZone.classList.remove('active');
+      }
+    });
+
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragDepth = 0;
       dropZone.classList.remove('active');
-      if (e.dataTransfer.files.length > 0) {
+      if (e.dataTransfer && e.dataTransfer.files.length > 0) {
         this.loadFiles(Array.from(e.dataTransfer.files));
+      } else if (!this.currentModel) {
+        dropZone.classList.add('active');
       }
     });
   }
@@ -191,6 +237,20 @@ class CADViewer {
   }
 
   clearCurrentModel() {
+    if (this._cameraAnimation) {
+      cancelAnimationFrame(this._cameraAnimation);
+      this._cameraAnimation = null;
+    }
+
+    // Stop and uncache animation mixers before disposing model
+    this.animationMixers.forEach((mixer) => {
+      mixer.stopAllAction();
+      if (typeof mixer.uncacheRoot === 'function' && mixer.getRoot) {
+        mixer.uncacheRoot(mixer.getRoot());
+      }
+    });
+    this.animationMixers = [];
+
     if (this.currentModel) {
       this.scene.remove(this.currentModel);
       this.currentModel.traverse((child) => {
@@ -199,8 +259,13 @@ class CADViewer {
         }
         if (child.material) {
           const disposeMat = (m) => {
-            ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'bumpMap', 'alphaMap', 'aoMap'].forEach(texKey => {
-              if (m[texKey]) m[texKey].dispose();
+            [
+              'map', 'normalMap', 'roughnessMap', 'metalnessMap',
+              'bumpMap', 'alphaMap', 'aoMap', 'emissiveMap', 'envMap'
+            ].forEach((texKey) => {
+              if (m[texKey] && typeof m[texKey].dispose === 'function') {
+                m[texKey].dispose();
+              }
             });
             m.dispose();
           };
@@ -210,75 +275,102 @@ class CADViewer {
       });
       this.currentModel = null;
     }
-    // Clear animations
-    this.animationMixers = [];
+
+    if (this.renderer && this.renderer.renderLists) {
+      this.renderer.renderLists.dispose();
+    }
+
+    window.dispatchEvent(new CustomEvent('model-cleared'));
   }
 
   updateShadowCamera(object) {
     if (!object || !this.keyLight) return;
+    object.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(object);
+    if (box.isEmpty()) return;
+
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z);
-    
+    const maxDim = Math.max(size.x, size.y, size.z, 1);
+
     // Reposition keylight relative to model size
     this.keyLight.position.set(center.x + maxDim, center.y + maxDim * 1.5, center.z + maxDim);
+    this.keyLight.target.position.copy(center);
+    this.keyLight.target.updateMatrixWorld();
     this.keyLight.shadow.camera.left = -maxDim;
     this.keyLight.shadow.camera.right = maxDim;
     this.keyLight.shadow.camera.top = maxDim;
     this.keyLight.shadow.camera.bottom = -maxDim;
-    this.keyLight.shadow.camera.near = 0.1;
-    this.keyLight.shadow.camera.far = maxDim * 5;
+    this.keyLight.shadow.camera.near = Math.max(0.1, maxDim / 100);
+    this.keyLight.shadow.camera.far = Math.max(50, maxDim * 6);
     this.keyLight.shadow.camera.updateProjectionMatrix();
   }
 
   async loadFiles(files) {
-    // For now we process the first file. We can expand to multiple files later.
-    const file = files[0];
-    const name = file.name.toLowerCase();
-    const extension = name.substring(name.lastIndexOf('.'));
-    
-    this.showLoader(`Loading ${file.name}...`, 'Reading file...');
+    if (!files || files.length === 0) return;
+
+    const supportedExts = [
+      '.gltf', '.glb', '.stl', '.obj', '.ply',
+      '.fbx', '.dae', '.3ds', '.dxf', '.step', '.stp', '.iges', '.igs'
+    ];
+    const getExt = (filename) => {
+      const idx = filename.lastIndexOf('.');
+      return idx >= 0 ? filename.substring(idx).toLowerCase() : '';
+    };
+
+    // Prefer the primary CAD/3D file if companion files (e.g. .mtl) were selected first
+    const primaryFile = files.find((f) => supportedExts.includes(getExt(f.name))) || files[0];
+    const extension = getExt(primaryFile.name);
+
+    if (!supportedExts.includes(extension)) {
+      this.showError('Unsupported Format', `File format "${extension || 'unknown'}" is not supported.`);
+      if (!this.currentModel) {
+        const dropZone = document.getElementById('drop-zone');
+        if (dropZone) dropZone.classList.add('active');
+      }
+      return;
+    }
+
+    const dropZone = document.getElementById('drop-zone');
+    if (dropZone) dropZone.classList.remove('active');
+
+    this.showLoader(`Loading ${primaryFile.name}...`, 'Reading file...');
     this.clearCurrentModel();
-    
+
     try {
       let loadedObject = null;
-      
+
       if (extension === '.gltf' || extension === '.glb') {
-        loadedObject = await this.loadGLTF(file);
+        loadedObject = await this.loadGLTF(primaryFile);
       } else if (extension === '.stl') {
-        loadedObject = await this.loadSTL(file);
+        loadedObject = await this.loadSTL(primaryFile);
       } else if (extension === '.obj') {
-        // Check if there are companion files (like .mtl)
         const mtlFile = files.find(f => f.name.toLowerCase().endsWith('.mtl'));
-        loadedObject = await this.loadOBJ(file, mtlFile);
+        loadedObject = await this.loadOBJ(primaryFile, mtlFile);
       } else if (extension === '.ply') {
-        loadedObject = await this.loadPLY(file);
+        loadedObject = await this.loadPLY(primaryFile);
       } else if (extension === '.fbx') {
-        loadedObject = await this.loadFBX(file);
+        loadedObject = await this.loadFBX(primaryFile);
       } else if (extension === '.dae') {
-        loadedObject = await this.loadDAE(file);
+        loadedObject = await this.loadDAE(primaryFile);
       } else if (extension === '.3ds') {
-        loadedObject = await this.load3DS(file);
+        loadedObject = await this.load3DS(primaryFile);
       } else if (extension === '.dxf') {
-        loadedObject = await this.loadDXF(file);
+        loadedObject = await this.loadDXF(primaryFile);
       } else if (['.step', '.stp', '.iges', '.igs'].includes(extension)) {
-        loadedObject = await this.loadSTEPOrIGES(file);
-      } else {
-        throw new Error(`Unsupported file format: ${extension}`);
+        loadedObject = await this.loadSTEPOrIGES(primaryFile);
       }
-      
+
       if (loadedObject) {
         this.scene.add(loadedObject);
         this.currentModel = loadedObject;
         this.fitToView(loadedObject);
         this.updateShadowCamera(loadedObject);
 
-        // Dispatch load success event
         const event = new CustomEvent('model-loaded', {
           detail: {
-            filename: file.name,
-            size: file.size,
+            filename: primaryFile.name,
+            size: primaryFile.size,
             object: loadedObject
           }
         });
@@ -290,7 +382,10 @@ class CADViewer {
       }
     } catch (error) {
       console.error(error);
-      this.showError(`Load Failed`, error.message);
+      this.showError('Load Failed', error.message || 'Could not parse model file.');
+      if (!this.currentModel && dropZone) {
+        dropZone.classList.add('active');
+      }
     }
   }
 
