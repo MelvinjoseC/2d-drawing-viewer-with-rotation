@@ -2,6 +2,7 @@
 import viewer from './viewer.js';
 import * as THREE from 'three';
 import { notify } from './tools/notifications.js';
+import { formatBytes } from './utils/cad-math.js';
 
 class HierarchyExplorer {
   constructor() {
@@ -23,8 +24,13 @@ class HierarchyExplorer {
     // Listen for model loading completion
     window.addEventListener('model-loaded', (e) => {
       const { filename, size, object } = e.detail;
+      this.resetSelectionState();
       this.displayMetadata(filename, size, object);
       this.buildTree(object);
+    });
+
+    window.addEventListener('model-cleared', () => {
+      this.resetExplorer();
     });
 
     // Listen for raycast selections from the viewer
@@ -55,12 +61,27 @@ class HierarchyExplorer {
     }
   }
 
+  resetSelectionState() {
+    this.selectedNodeElement = null;
+    this.selectedObject = null;
+    if (this.inspector) {
+      this.inspector.innerHTML = '<span class="inspector-placeholder">Click an element to view properties</span>';
+    }
+    const searchInput = document.getElementById('tree-search-input');
+    if (searchInput) searchInput.value = '';
+  }
+
+  resetExplorer() {
+    this.resetSelectionState();
+    if (this.treeRoot) this.treeRoot.innerHTML = '';
+    if (this.metaName) this.metaName.textContent = 'No model loaded';
+    if (this.metaSize) this.metaSize.textContent = '-';
+    if (this.metaVerts) this.metaVerts.textContent = '-';
+    if (this.metaFaces) this.metaFaces.textContent = '-';
+  }
+
   formatBytes(bytes) {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return formatBytes(bytes);
   }
 
   displayMetadata(filename, size, object) {
@@ -81,6 +102,8 @@ class HierarchyExplorer {
         } else if (geom.attributes.position) {
           facesCount += geom.attributes.position.count / 3;
         }
+      } else if ((child.isLine || child.isPoints) && child.geometry?.attributes?.position) {
+        vertsCount += child.geometry.attributes.position.count;
       }
     });
 
@@ -366,39 +389,29 @@ class HierarchyExplorer {
   filterTree(query) {
     const allNodes = this.treeRoot.querySelectorAll('li.tree-node');
     if (!query) {
-      allNodes.forEach(n => n.style.display = '');
+      allNodes.forEach((n) => { n.style.display = ''; });
       return;
     }
 
-    allNodes.forEach(node => {
-      const nameEl = node.querySelector('.node-name');
-      const text = nameEl ? nameEl.textContent.toLowerCase() : '';
-      if (text.includes(query)) {
-        node.style.display = '';
-        // Unhide parents
-        let parent = node.parentElement;
-        while (parent && parent !== this.treeRoot) {
-          if (parent.tagName === 'LI') parent.style.display = '';
-          parent = parent.parentElement;
-        }
-      } else {
-        // Only hide if none of its children matched
-        const hasMatchingChild = node.querySelector(`.node-name`);
-        node.style.display = 'none';
-      }
-    });
+    const matchNode = (li) => {
+      const directContent = li.firstElementChild;
+      const nameEl = directContent ? directContent.querySelector('.node-name') : null;
+      const selfMatches = nameEl ? nameEl.textContent.toLowerCase().includes(query) : false;
 
-    // Re-ensure matched children have visible parents
-    allNodes.forEach(node => {
-      const nameEl = node.querySelector('.node-name');
-      if (nameEl && nameEl.textContent.toLowerCase().includes(query)) {
-        let p = node;
-        while (p && p !== this.treeRoot) {
-          p.style.display = '';
-          p = p.parentElement;
-        }
+      let childMatches = false;
+      const childList = li.querySelector(':scope > ul.tree-node-children');
+      if (childList) {
+        Array.from(childList.children).forEach((childLi) => {
+          if (matchNode(childLi)) childMatches = true;
+        });
       }
-    });
+
+      const visible = selfMatches || childMatches;
+      li.style.display = visible ? '' : 'none';
+      return visible;
+    };
+
+    Array.from(this.treeRoot.children).forEach((rootLi) => matchNode(rootLi));
   }
 
   isolateSelected() {
@@ -407,28 +420,41 @@ class HierarchyExplorer {
       return;
     }
 
-    const targetUuid = this.selectedObject.uuid;
+    const target = this.selectedObject;
+    const visibleUuids = new Set();
+
+    // Mark selected node and all its descendants as visible
+    target.traverse((desc) => visibleUuids.add(desc.uuid));
+    // Mark all ancestors up to root as visible so the selected part renders
+    let ancestor = target.parent;
+    while (ancestor) {
+      visibleUuids.add(ancestor.uuid);
+      ancestor = ancestor.parent;
+    }
+
     viewer.currentModel.traverse((child) => {
-      if (child.isMesh) {
-        child.visible = (child.uuid === targetUuid || child === this.selectedObject);
-      }
+      child.visible = visibleUuids.has(child.uuid);
     });
 
-    // Update eye icons in tree
-    this.treeRoot.querySelectorAll('.tree-node').forEach(li => {
-      const isSelected = li.dataset.uuid === targetUuid;
-      const visBtn = li.querySelector('.node-vis-btn');
-      if (visBtn) visBtn.style.opacity = isSelected ? '1.0' : '0.3';
+    this.treeRoot.querySelectorAll('li.tree-node').forEach((li) => {
+      const isVis = visibleUuids.has(li.dataset.uuid);
+      const visBtn = li.querySelector(':scope > .tree-node-content .node-vis-btn');
+      const content = li.querySelector(':scope > .tree-node-content');
+      if (visBtn) visBtn.style.opacity = isVis ? '1.0' : '0.3';
+      if (content) content.classList.toggle('node-dimmed', !isVis);
     });
   }
 
   showAllParts() {
     if (!viewer.currentModel) return;
     viewer.currentModel.traverse((child) => {
-      if (child.isMesh) child.visible = true;
+      child.visible = true;
     });
-    this.treeRoot.querySelectorAll('.node-vis-btn').forEach(btn => {
+    this.treeRoot.querySelectorAll('.node-vis-btn').forEach((btn) => {
       btn.style.opacity = '1.0';
+    });
+    this.treeRoot.querySelectorAll('.tree-node-content.node-dimmed').forEach((el) => {
+      el.classList.remove('node-dimmed');
     });
   }
 }

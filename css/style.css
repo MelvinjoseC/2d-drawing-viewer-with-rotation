@@ -462,6 +462,10 @@ body, html {
   color: var(--accent-primary);
 }
 
+.tree-node-content.node-dimmed {
+  opacity: 0.45;
+}
+
 .tree-node-icon {
   width: 14px;
   height: 14px;
