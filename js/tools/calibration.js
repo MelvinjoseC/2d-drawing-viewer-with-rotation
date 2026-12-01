@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 import { notify } from './notifications.js';
+import { calculateScaleFactor } from '../utils/cad-math.js';
 
 class CalibrationTool {
   constructor() {
@@ -117,10 +118,22 @@ class CalibrationTool {
       closeBtn.addEventListener('click', () => this.toggle(false));
     }
 
+    let downX = 0;
+    let downY = 0;
+
+    viewer.container.addEventListener('mousedown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+
     viewer.container.addEventListener('click', (e) => {
       if (!this.isActive) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
       this.handleClick(e);
     });
+
+    window.addEventListener('model-loaded', () => this.clearAll());
+    window.addEventListener('model-cleared', () => this.clearAll());
 
     const applyBtn = document.getElementById('calib-apply-btn');
     if (applyBtn) {
@@ -160,7 +173,16 @@ class CalibrationTool {
     return this.raycaster.ray.intersectPlane(ground, pt) ? pt : null;
   }
 
+  getMarkerRadius() {
+    if (!viewer.currentModel) return 0.25;
+    const box = new THREE.Box3().setFromObject(viewer.currentModel);
+    if (box.isEmpty()) return 0.25;
+    const size = box.getSize(new THREE.Vector3());
+    return Math.max(0.02, Math.max(size.x, size.y, size.z) * 0.015);
+  }
+
   handleClick(e) {
+    if (this.points.length >= 2) return;
     const pt = this.getIntersection(e);
     if (!pt) return;
 
@@ -177,7 +199,7 @@ class CalibrationTool {
 
   addMarker(position) {
     const marker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.3, 16, 16),
+      new THREE.SphereGeometry(this.getMarkerRadius(), 16, 16),
       new THREE.MeshBasicMaterial({ color: 0xf43f5e })
     );
     marker.position.copy(position);
@@ -208,26 +230,42 @@ class CalibrationTool {
   applyCalibration() {
     if (this.points.length < 2 || !viewer.currentModel) return;
 
-    const currentDist = this.points[0].distanceTo(this.points[1]);
     const targetInput = document.getElementById('calib-target-input');
+    const unitSelect = document.getElementById('calib-unit-select');
     const targetVal = parseFloat(targetInput ? targetInput.value : 0);
+    const unit = unitSelect ? unitSelect.value : 'mm';
 
-    if (currentDist <= 0 || isNaN(targetVal) || targetVal <= 0) {
+    const scaleFactor = calculateScaleFactor(this.points[0], this.points[1], targetVal);
+    if (!scaleFactor) {
       notify('Enter a valid positive target dimension and non-zero span.', 'warning');
       return;
     }
 
-    const scaleFactor = targetVal / currentDist;
     viewer.currentModel.scale.multiplyScalar(scaleFactor);
     viewer.currentModel.updateMatrixWorld(true);
 
+    if (window.gridSettingsInstance) {
+      window.gridSettingsInstance.unit = unit;
+      const gridSelect = document.getElementById('grid-unit-select');
+      if (gridSelect) gridSelect.value = unit;
+      localStorage.setItem('aeroview-grid-unit', unit);
+      window.gridSettingsInstance.updateLabels();
+    }
+
+    if (window.explodeInstance) {
+      window.explodeInstance.cacheModelMeshes();
+    }
+
     viewer.fitToView(viewer.currentModel);
+    viewer.updateShadowCamera(viewer.currentModel);
     this.clearAll();
     this.toggle(false);
 
+    notify(`Model calibrated (${scaleFactor.toFixed(3)}x) in ${unit}.`, 'success');
+
     // Dispatch update event
     window.dispatchEvent(new CustomEvent('model-rescaled', {
-      detail: { scaleFactor, targetVal }
+      detail: { scaleFactor, targetVal, unit }
     }));
   }
 

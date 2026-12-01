@@ -10,6 +10,7 @@ class ViewportMarkupTool {
     this.history = [];
     this.currentPath = [];
     this.isDrawing = false;
+    this.dpr = 1;
 
     this.canvas = null;
     this.ctx = null;
@@ -41,16 +42,18 @@ class ViewportMarkupTool {
         z-index: 45;
         cursor: crosshair;
         pointer-events: auto;
+        touch-action: none;
       }
       .markup-panel {
         position: absolute;
         top: 80px;
-        left: 340px;
+        left: 24px;
         z-index: 60;
         padding: 10px 14px;
         display: flex;
         align-items: center;
         gap: 10px;
+        flex-wrap: wrap;
       }
       .color-dot {
         width: 20px;
@@ -98,14 +101,21 @@ class ViewportMarkupTool {
   }
 
   resizeCanvas() {
-    if (!this.canvas) return;
-    this.canvas.width = viewer.container.clientWidth;
-    this.canvas.height = viewer.container.clientHeight;
+    if (!this.canvas || !this.ctx) return;
+    const width = Math.max(1, viewer.container.clientWidth);
+    const height = Math.max(1, viewer.container.clientHeight);
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    this.canvas.width = Math.floor(width * this.dpr);
+    this.canvas.height = Math.floor(height * this.dpr);
+    this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.redrawAll();
   }
 
   bindEvents() {
     window.addEventListener('resize', () => this.resizeCanvas());
+    window.addEventListener('model-loaded', () => this.clear());
+    window.addEventListener('model-cleared', () => this.clear());
 
     const btn = document.getElementById('tb-pen');
     if (btn) {
@@ -143,12 +153,20 @@ class ViewportMarkupTool {
       clearBtn.addEventListener('click', () => this.clear());
     }
 
-    // Canvas drawing
-    let startX = 0, startY = 0;
+    // Pointer drawing (mouse + touch + stylus)
+    let startX = 0;
+    let startY = 0;
 
-    this.canvas.addEventListener('mousedown', (e) => {
+    this.canvas.addEventListener('pointerdown', (e) => {
       if (!this.isActive) return;
       this.isDrawing = true;
+      if (this.canvas.setPointerCapture) {
+        try {
+          this.canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if synthetic event has no active pointer
+        }
+      }
       const rect = this.canvas.getBoundingClientRect();
       startX = e.clientX - rect.left;
       startY = e.clientY - rect.top;
@@ -158,7 +176,7 @@ class ViewportMarkupTool {
       }
     });
 
-    this.canvas.addEventListener('mousemove', (e) => {
+    this.canvas.addEventListener('pointermove', (e) => {
       if (!this.isDrawing || !this.isActive) return;
       const rect = this.canvas.getBoundingClientRect();
       const currX = e.clientX - rect.left;
@@ -179,24 +197,26 @@ class ViewportMarkupTool {
       if (!this.isDrawing || !this.isActive) return;
       this.isDrawing = false;
       const rect = this.canvas.getBoundingClientRect();
-      const endX = e.clientX ? e.clientX - rect.left : startX;
-      const endY = e.clientY ? e.clientY - rect.top : startY;
+      const endX = Number.isFinite(e.clientX) ? e.clientX - rect.left : startX;
+      const endY = Number.isFinite(e.clientY) ? e.clientY - rect.top : startY;
 
       if (this.mode === 'pen') {
         if (this.currentPath.length > 1) {
           this.history.push({ type: 'pen', path: [...this.currentPath], color: this.color, width: this.lineWidth });
         }
         this.currentPath = [];
-      } else if (this.mode === 'arrow') {
-        this.history.push({ type: 'arrow', x1: startX, y1: startY, x2: endX, y2: endY, color: this.color, width: this.lineWidth });
-      } else if (this.mode === 'rect') {
-        this.history.push({ type: 'rect', x1: startX, y1: startY, x2: endX, y2: endY, color: this.color, width: this.lineWidth });
+      } else if (Math.hypot(endX - startX, endY - startY) >= 3) {
+        if (this.mode === 'arrow') {
+          this.history.push({ type: 'arrow', x1: startX, y1: startY, x2: endX, y2: endY, color: this.color, width: this.lineWidth });
+        } else if (this.mode === 'rect') {
+          this.history.push({ type: 'rect', x1: startX, y1: startY, x2: endX, y2: endY, color: this.color, width: this.lineWidth });
+        }
       }
       this.redrawAll();
     };
 
-    this.canvas.addEventListener('mouseup', endDraw);
-    this.canvas.addEventListener('mouseleave', endDraw);
+    this.canvas.addEventListener('pointerup', endDraw);
+    this.canvas.addEventListener('pointercancel', endDraw);
   }
 
   toggle(visible) {
@@ -251,7 +271,10 @@ class ViewportMarkupTool {
   }
 
   redrawAll() {
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    if (!this.ctx || !this.canvas) return;
+    const width = this.canvas.width / (this.dpr || 1);
+    const height = this.canvas.height / (this.dpr || 1);
+    this.ctx.clearRect(0, 0, width, height);
     this.history.forEach(item => {
       if (item.type === 'pen') this.drawPath(item.path, item.color, item.width);
       else if (item.type === 'arrow') this.drawArrow(item.x1, item.y1, item.x2, item.y2, item.color, item.width);
@@ -266,6 +289,7 @@ class ViewportMarkupTool {
 
   clear() {
     this.history = [];
+    this.currentPath = [];
     this.redrawAll();
   }
 }
