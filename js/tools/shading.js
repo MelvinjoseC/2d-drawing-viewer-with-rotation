@@ -7,7 +7,7 @@ class ShadingManager {
     this.currentMode = 'default';
     this.edgeGroup = new THREE.Group();
     this.edgeGroup.name = 'shadingEdgesGroup';
-    
+
     this.init();
   }
 
@@ -21,22 +21,25 @@ class ShadingManager {
         e.preventDefault();
         shadingLinks.forEach(l => l.classList.remove('active'));
         link.classList.add('active');
-        
+
         const mode = link.dataset.mode;
         this.setRenderMode(mode);
       });
     });
 
-    // Reset shading state when new model is loaded
-    window.addEventListener('model-loaded', () => {
+    const resetState = () => {
       this.clearEdges();
       this.currentMode = 'default';
+      this.updateElevationLegend('default', 0, 0);
       const defaultItem = document.querySelector('.shading-mode-item[data-mode="default"]');
       if (defaultItem) {
         document.querySelectorAll('.shading-mode-item').forEach(l => l.classList.remove('active'));
         defaultItem.classList.add('active');
       }
-    });
+    };
+
+    window.addEventListener('model-loaded', resetState);
+    window.addEventListener('model-cleared', resetState);
   }
 
   clearEdges() {
@@ -45,6 +48,26 @@ class ShadingManager {
       if (child.geometry) child.geometry.dispose();
       if (child.material) child.material.dispose();
       this.edgeGroup.remove(child);
+    }
+  }
+
+  disposeTempResources(child) {
+    if (child.userData.tempMaterial) {
+      const disposeMat = (m) => m && typeof m.dispose === 'function' && m.dispose();
+      if (Array.isArray(child.userData.tempMaterial)) {
+        child.userData.tempMaterial.forEach(disposeMat);
+      } else {
+        disposeMat(child.userData.tempMaterial);
+      }
+      child.userData.tempMaterial = null;
+    }
+
+    if (child.userData.tempElevationGeom) {
+      if (child.userData.originalGeometry) {
+        child.geometry = child.userData.originalGeometry;
+      }
+      child.userData.tempElevationGeom.dispose();
+      child.userData.tempElevationGeom = null;
     }
   }
 
@@ -57,16 +80,17 @@ class ShadingManager {
     this.currentMode = mode;
     this.clearEdges();
 
+    viewer.currentModel.updateMatrixWorld(true);
     const modelBox = new THREE.Box3().setFromObject(viewer.currentModel);
-    const minY = modelBox.min.y;
-    const maxY = modelBox.max.y;
+    const minY = modelBox.isEmpty() ? 0 : modelBox.min.y;
+    const maxY = modelBox.isEmpty() ? 1 : modelBox.max.y;
     const rangeY = Math.max(0.0001, maxY - minY);
     this.updateElevationLegend(mode, minY, maxY);
 
     viewer.currentModel.traverse((child) => {
       if (!child.isMesh) return;
 
-      // 1. Backup original material
+      // Backup original material & geometry on first pass
       if (!child.userData.originalMaterial) {
         child.userData.originalMaterial = child.material;
       }
@@ -74,43 +98,41 @@ class ShadingManager {
         child.userData.originalGeometry = child.geometry;
       }
 
-      // Restore original geometry if previous mode altered it
-      if (child.userData.originalGeometry && child.geometry !== child.userData.originalGeometry) {
-        child.geometry = child.userData.originalGeometry;
-      }
+      // Clean up any temporary GPU resources from previous shading mode
+      this.disposeTempResources(child);
 
       const origMat = child.userData.originalMaterial;
 
       switch (mode) {
         case 'wireframe': {
-          child.visible = true;
+          let tempMat;
           if (Array.isArray(origMat)) {
-            child.material = origMat.map(m => {
+            tempMat = origMat.map(m => {
               const clone = m.clone();
               clone.wireframe = true;
               return clone;
             });
           } else {
-            const clone = origMat.clone();
-            clone.wireframe = true;
-            child.material = clone;
+            tempMat = origMat.clone();
+            tempMat.wireframe = true;
           }
+          child.userData.tempMaterial = tempMat;
+          child.material = tempMat;
           break;
         }
 
         case 'shaded-edges': {
-          child.visible = true;
           child.material = origMat;
 
-          // Generate sharp feature edges
           try {
-            const edgesGeom = new THREE.EdgesGeometry(child.geometry, 20); // 20-degree threshold
+            const edgesGeom = new THREE.EdgesGeometry(child.geometry, 20);
             const edgeMat = new THREE.LineBasicMaterial({
               color: 0x0f172a,
               linewidth: 1.5,
               depthTest: true
             });
             const line = new THREE.LineSegments(edgesGeom, edgeMat);
+            line.visible = child.visible;
             line.matrixAutoUpdate = false;
             line.matrix.copy(child.matrixWorld);
             this.edgeGroup.add(line);
@@ -121,7 +143,6 @@ class ShadingManager {
         }
 
         case 'xray': {
-          child.visible = true;
           const xrayMat = new THREE.MeshPhysicalMaterial({
             color: 0x38bdf8,
             transparent: true,
@@ -132,12 +153,12 @@ class ShadingManager {
             side: THREE.DoubleSide,
             depthWrite: false
           });
+          child.userData.tempMaterial = xrayMat;
           child.material = xrayMat;
           break;
         }
 
         case 'clay': {
-          child.visible = true;
           const clayMat = new THREE.MeshStandardMaterial({
             color: 0xd4d4d8,
             roughness: 0.85,
@@ -145,32 +166,35 @@ class ShadingManager {
             flatShading: false,
             side: THREE.DoubleSide
           });
+          child.userData.tempMaterial = clayMat;
           child.material = clayMat;
           break;
         }
 
         case 'normals': {
-          child.visible = true;
-          child.material = new THREE.MeshNormalMaterial({
+          const normMat = new THREE.MeshNormalMaterial({
             side: THREE.DoubleSide
           });
+          child.userData.tempMaterial = normMat;
+          child.material = normMat;
           break;
         }
 
         case 'hidden-line': {
-          child.visible = true;
           const baseMat = new THREE.MeshBasicMaterial({
             color: 0x080c10,
             polygonOffset: true,
             polygonOffsetFactor: 1,
             polygonOffsetUnits: 1
           });
+          child.userData.tempMaterial = baseMat;
           child.material = baseMat;
 
           try {
             const edgesGeom = new THREE.EdgesGeometry(child.geometry, 15);
             const edgeMat = new THREE.LineBasicMaterial({ color: 0x2dd4bf });
             const line = new THREE.LineSegments(edgesGeom, edgeMat);
+            line.visible = child.visible;
             line.matrixAutoUpdate = false;
             line.matrix.copy(child.matrixWorld);
             this.edgeGroup.add(line);
@@ -181,7 +205,6 @@ class ShadingManager {
         }
 
         case 'elevation': {
-          child.visible = true;
           if (child.geometry && child.geometry.attributes.position) {
             const pos = child.geometry.attributes.position;
             const count = pos.count;
@@ -200,32 +223,35 @@ class ShadingManager {
 
             const elevGeom = child.geometry.clone();
             elevGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-            child.userData.tempElevationGeom = elevGeom;
-            child.geometry = elevGeom;
-            child.material = new THREE.MeshStandardMaterial({
+            const elevMat = new THREE.MeshStandardMaterial({
               vertexColors: true,
               roughness: 0.35,
               metalness: 0.1,
               side: THREE.DoubleSide
             });
+            child.userData.tempElevationGeom = elevGeom;
+            child.userData.tempMaterial = elevMat;
+            child.geometry = elevGeom;
+            child.material = elevMat;
           }
           break;
         }
 
         case 'blueprint-tech': {
-          child.visible = true;
           const bpMat = new THREE.MeshBasicMaterial({
             color: 0x0f2238,
             polygonOffset: true,
             polygonOffsetFactor: 1,
             polygonOffsetUnits: 1
           });
+          child.userData.tempMaterial = bpMat;
           child.material = bpMat;
 
           try {
             const edgesGeom = new THREE.EdgesGeometry(child.geometry, 12);
             const edgeMat = new THREE.LineBasicMaterial({ color: 0x67e8f9, linewidth: 2 });
             const line = new THREE.LineSegments(edgesGeom, edgeMat);
+            line.visible = child.visible;
             line.matrixAutoUpdate = false;
             line.matrix.copy(child.matrixWorld);
             this.edgeGroup.add(line);
@@ -237,7 +263,6 @@ class ShadingManager {
 
         case 'default':
         default: {
-          child.visible = true;
           child.material = origMat;
           break;
         }
