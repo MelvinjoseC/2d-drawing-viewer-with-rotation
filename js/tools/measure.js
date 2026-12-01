@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import viewer from '../viewer.js';
 import { notify } from './notifications.js';
+import { calculateCircleFrom3Points, calculatePolygonAreaAndPerimeter } from '../utils/cad-math.js';
 
 class MeasurementTool {
   constructor() {
@@ -32,8 +33,17 @@ class MeasurementTool {
     }
 
     const container = viewer.container;
+    let downX = 0;
+    let downY = 0;
+
+    container.addEventListener('mousedown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
+
     container.addEventListener('click', (e) => {
       if (!this.isActive) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
       this.handleClick(e);
     });
 
@@ -43,6 +53,7 @@ class MeasurementTool {
     });
 
     window.addEventListener('model-loaded', () => this.clearAll());
+    window.addEventListener('model-cleared', () => this.clearAll());
   }
 
   createUI() {
@@ -64,7 +75,7 @@ class MeasurementTool {
       <div id="measure-instruction" class="measure-instruction">
         Click 2 points on the surface to measure linear distance.
       </div>
-      <div id="measure-poly-action" class="measure-poly-action hidden" style="display: flex; gap: 8px;">
+      <div id="measure-poly-action" class="measure-poly-action hidden">
         <button id="measure-finish-poly-btn" class="btn-chip" style="background: rgba(45, 212, 191, 0.25); color: var(--accent-primary); width: 100%;">Complete Polygon</button>
       </div>
     `;
@@ -121,6 +132,13 @@ class MeasurementTool {
         color: var(--text-muted);
         line-height: 1.4;
       }
+      .measure-poly-action {
+        display: flex;
+        gap: 8px;
+      }
+      .measure-poly-action.hidden {
+        display: none;
+      }
     `;
     document.head.appendChild(style);
     document.body.appendChild(panel);
@@ -176,8 +194,8 @@ class MeasurementTool {
     }
   }
 
-  toggle() {
-    this.isActive = !this.isActive;
+  toggle(visible) {
+    this.isActive = visible !== undefined ? visible : !this.isActive;
     const btn = document.getElementById('tb-measure');
     if (btn) btn.classList.toggle('active', this.isActive);
     
@@ -192,16 +210,30 @@ class MeasurementTool {
     }
   }
 
+  getUnitLabel() {
+    return window.gridSettingsInstance?.unit || 'units';
+  }
+
+  isObjectVisible(obj) {
+    let curr = obj;
+    while (curr) {
+      if (!curr.visible) return false;
+      curr = curr.parent;
+    }
+    return true;
+  }
+
   getIntersection(e) {
     const rect = viewer.renderer.domElement.getBoundingClientRect();
     this.mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
 
+    this.raycaster.params.Line.threshold = Math.max(0.05, this.getModelScaleFactor() * 0.25);
     this.raycaster.setFromCamera(this.mouse, viewer.camera);
     if (!viewer.currentModel) return null;
 
     const intersects = this.raycaster.intersectObjects(viewer.currentModel.children, true);
-    return intersects.length > 0 ? intersects[0] : null;
+    return intersects.find((hit) => this.isObjectVisible(hit.object)) || null;
   }
 
   handleClick(e) {
@@ -259,17 +291,17 @@ class MeasurementTool {
       const p1 = this.points[0];
       const p2 = point;
 
-      if (this.tempLine) this.measurementGroup.remove(this.tempLine);
+      this.clearTemp();
+
       const geom = new THREE.BufferGeometry().setFromPoints([p1, p2]);
       const mat = new THREE.LineDashedMaterial({ color: 0xa855f7, dashSize: 0.2, gapSize: 0.1 });
       this.tempLine = new THREE.Line(geom, mat);
       this.tempLine.computeLineDistances();
       this.measurementGroup.add(this.tempLine);
 
-      if (this.tempLabel) this.measurementGroup.remove(this.tempLabel);
       const dist = p1.distanceTo(p2);
       const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-      this.tempLabel = this.createDistanceLabel(mid, `${dist.toFixed(3)} units`);
+      this.tempLabel = this.createDistanceLabel(mid, `${dist.toFixed(3)} ${this.getUnitLabel()}`);
       this.measurementGroup.add(this.tempLabel);
     }
   }
@@ -302,7 +334,7 @@ class MeasurementTool {
 
     const dist = p1.distanceTo(p2);
     const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-    const label = this.createDistanceLabel(mid, `${dist.toFixed(3)} units`, true);
+    const label = this.createDistanceLabel(mid, `${dist.toFixed(3)} ${this.getUnitLabel()}`, true);
     this.measurementGroup.add(label);
   }
 
@@ -311,9 +343,13 @@ class MeasurementTool {
     const vertex = this.points[1];
     const p2 = this.points[2];
 
-    const v1 = p1.clone().sub(vertex).normalize();
-    const v2 = p2.clone().sub(vertex).normalize();
-    const angleRad = v1.angleTo(v2);
+    const v1 = p1.clone().sub(vertex);
+    const v2 = p2.clone().sub(vertex);
+    if (v1.lengthSq() < 1e-12 || v2.lengthSq() < 1e-12) {
+      notify('Angle rays require distinct points from the vertex.', 'warning');
+      return;
+    }
+    const angleRad = v1.normalize().angleTo(v2.normalize());
     const angleDeg = (angleRad * 180) / Math.PI;
 
     // Draw ray lines from vertex
@@ -353,25 +389,15 @@ class MeasurementTool {
   }
 
   calculateCircleFrom3Points(p1, p2, p3) {
-    const v1 = new THREE.Vector3().subVectors(p2, p1);
-    const v2 = new THREE.Vector3().subVectors(p3, p1);
-    const normal = new THREE.Vector3().crossVectors(v1, v2);
-    const normalLenSq = normal.lengthSq();
-    if (normalLenSq < 1e-9) return null;
-
-    const v1LenSq = v1.lengthSq();
-    const v2LenSq = v2.lengthSq();
-
-    const term1 = new THREE.Vector3().crossVectors(v2, normal).multiplyScalar(v1LenSq);
-    const term2 = new THREE.Vector3().crossVectors(normal, v1).multiplyScalar(v2LenSq);
-    const offset = new THREE.Vector3().addVectors(term1, term2).divideScalar(2 * normalLenSq);
-
-    const center = new THREE.Vector3().addVectors(p1, offset);
-    const radius = center.distanceTo(p1);
-    const diameter = radius * 2;
-    const circumference = 2 * Math.PI * radius;
-
-    return { center, radius, diameter, circumference, normal: normal.normalize() };
+    const res = calculateCircleFrom3Points(p1, p2, p3);
+    if (!res) return null;
+    return {
+      center: new THREE.Vector3(res.center.x, res.center.y, res.center.z),
+      radius: res.radius,
+      diameter: res.diameter,
+      circumference: res.circumference,
+      normal: new THREE.Vector3(res.normal.x, res.normal.y, res.normal.z)
+    };
   }
 
   createFinalCircleMeasurement() {
@@ -417,19 +443,12 @@ class MeasurementTool {
   }
 
   calculatePolygonAreaAndPerimeter(pts) {
-    const n = pts.length;
-    if (n < 3) return { area: 0, perimeter: 0 };
-    let areaVec = new THREE.Vector3(0, 0, 0);
-    let perimeter = 0;
-    for (let i = 0; i < n; i++) {
-      const p1 = pts[i];
-      const p2 = pts[(i + 1) % n];
-      const cross = new THREE.Vector3().crossVectors(p1, p2);
-      areaVec.add(cross);
-      perimeter += p1.distanceTo(p2);
-    }
-    const area = areaVec.length() * 0.5;
-    return { area, perimeter, normal: areaVec.normalize() };
+    const res = calculatePolygonAreaAndPerimeter(pts);
+    return {
+      area: res.area,
+      perimeter: res.perimeter,
+      normal: new THREE.Vector3(res.normal.x, res.normal.y, res.normal.z)
+    };
   }
 
   createFinalPolygonAreaMeasurement() {
@@ -509,13 +528,28 @@ class MeasurementTool {
     return sprite;
   }
 
+  disposeObject3D(obj) {
+    if (!obj) return;
+    if (obj.geometry) obj.geometry.dispose();
+    if (obj.material) {
+      const disposeMat = (m) => {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      };
+      if (Array.isArray(obj.material)) obj.material.forEach(disposeMat);
+      else disposeMat(obj.material);
+    }
+  }
+
   clearTemp() {
     if (this.tempLine) {
       this.measurementGroup.remove(this.tempLine);
+      this.disposeObject3D(this.tempLine);
       this.tempLine = null;
     }
     if (this.tempLabel) {
       this.measurementGroup.remove(this.tempLabel);
+      this.disposeObject3D(this.tempLabel);
       this.tempLabel = null;
     }
   }
@@ -523,8 +557,7 @@ class MeasurementTool {
   clearAll() {
     while (this.measurementGroup.children.length > 0) {
       const child = this.measurementGroup.children[0];
-      if (child.geometry) child.geometry.dispose();
-      if (child.material) child.material.dispose();
+      this.disposeObject3D(child);
       this.measurementGroup.remove(child);
     }
     this.markers = [];
