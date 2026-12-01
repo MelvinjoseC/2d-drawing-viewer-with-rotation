@@ -12,6 +12,9 @@ class ViewCubeGizmo {
     this.raycaster = new THREE.Raycaster();
     this.mouse = new THREE.Vector2();
     this.hoveredFace = null;
+    this.normalTextures = [];
+    this.hoverTextures = [];
+    this.isContextLost = false;
     
     this.faceNames = ['RIGHT', 'LEFT', 'TOP', 'BOTTOM', 'FRONT', 'BACK'];
     this.faceViews = ['right', 'left', 'top', 'bottom', 'front', 'back'];
@@ -134,10 +137,14 @@ class ViewCubeGizmo {
     this.cubeRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.container.appendChild(this.cubeRenderer.domElement);
 
+    // Pre-cache normal and hover textures to eliminate per-hover GPU texture leaks
+    this.normalTextures = this.faceNames.map((name) => this.createFaceCanvas(name, false));
+    this.hoverTextures = this.faceNames.map((name) => this.createFaceCanvas(name, true));
+
     // Create 6 textured materials for cube faces
-    this.materials = this.faceNames.map((name) => {
+    this.materials = this.normalTextures.map((tex) => {
       return new THREE.MeshBasicMaterial({
-        map: this.createFaceCanvas(name),
+        map: tex,
         transparent: false
       });
     });
@@ -155,6 +162,22 @@ class ViewCubeGizmo {
 
   bindEvents() {
     const dom = this.cubeRenderer.domElement;
+    let downX = 0;
+    let downY = 0;
+
+    dom.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.isContextLost = true;
+    });
+
+    dom.addEventListener('webglcontextrestored', () => {
+      this.isContextLost = false;
+    });
+
+    dom.addEventListener('mousedown', (e) => {
+      downX = e.clientX;
+      downY = e.clientY;
+    });
 
     dom.addEventListener('mousemove', (e) => {
       const rect = dom.getBoundingClientRect();
@@ -169,7 +192,7 @@ class ViewCubeGizmo {
         if (this.hoveredFace !== faceIndex) {
           this.resetFaceHighlights();
           this.hoveredFace = faceIndex;
-          this.materials[faceIndex].map = this.createFaceCanvas(this.faceNames[faceIndex], true);
+          this.materials[faceIndex].map = this.hoverTextures[faceIndex];
           this.materials[faceIndex].needsUpdate = true;
           dom.style.cursor = 'pointer';
         }
@@ -187,6 +210,8 @@ class ViewCubeGizmo {
     });
 
     dom.addEventListener('click', (e) => {
+      const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (moved > 5) return;
       if (this.hoveredFace !== null) {
         const viewName = this.faceViews[this.hoveredFace];
         viewer.setViewOrientation(viewName);
@@ -196,7 +221,7 @@ class ViewCubeGizmo {
 
   resetFaceHighlights() {
     if (this.hoveredFace !== null && this.materials[this.hoveredFace]) {
-      this.materials[this.hoveredFace].map = this.createFaceCanvas(this.faceNames[this.hoveredFace], false);
+      this.materials[this.hoveredFace].map = this.normalTextures[this.hoveredFace];
       this.materials[this.hoveredFace].needsUpdate = true;
     }
   }
@@ -204,6 +229,7 @@ class ViewCubeGizmo {
   animate() {
     requestAnimationFrame(() => this.animate());
 
+    if (this.isContextLost || viewer.isContextLost || document.hidden) return;
     if (!viewer.camera || !this.cubeCamera) return;
 
     // Synchronize ViewCube camera position to match main viewer camera's orientation vector
