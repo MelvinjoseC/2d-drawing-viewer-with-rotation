@@ -20,8 +20,11 @@ jobs:
         with:
           node-version: 20
 
+      - name: Verify JavaScript Module Syntax
+        run: find js tests -name '*.js' -exec node --check {} +
+
       - name: Run Test Suite
-        run: node tests/viewer.test.js
+        run: npm test
 
   deploy:
     name: Deploy to GitHub Pages

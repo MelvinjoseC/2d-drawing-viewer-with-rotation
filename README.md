@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-teal.svg)](https://opensource.org/licenses/MIT)
 [![Three.js](https://img.shields.io/badge/Three.js-r160-black.svg?logo=three.js)](https://threejs.org/)
 [![WebAssembly](https://img.shields.io/badge/WebAssembly-Enabled-purple.svg?logo=webassembly)](https://webassembly.org/)
-[![Version](https://img.shields.io/badge/Version-v2.2.0-blue.svg)](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation)
+[![Version](https://img.shields.io/badge/Version-v2.3.0-blue.svg)](https://github.com/MelvinjoseC/2d-drawing-viewer-with-rotation)
 
 **AeroView** is an enterprise-grade, client-side, zero-dependency 2D/3D CAD engineering visualizer, metrology inspection suite, and animation engine. Built with **Three.js** and WebAssembly-powered boundary-representation (B-Rep) kernels (OpenCascade.js & dxf-parser), AeroView executes 100% locally in your browser with zero server lag, offline security, and instant rendering.
 
@@ -41,7 +41,7 @@ graph TD
 
 ---
 
-## ✨ Core Engineering Features (v2.2.0)
+## ✨ Core Engineering Features (v2.3.0)
 
 ### 🔄 2D Drawing Rotation, Mirror Flips & Slerp Camera
 - **Continuous 2D Screen Rotation:** Instant 90° CCW / CW view rotations for architectural floor plans and 2D vector drawings.
@@ -104,9 +104,25 @@ graph TD
 
 ---
 
+## ⌨️ Keyboard Shortcuts
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| `O` | Open File / Sample Catalog | `M` | Precision Measurement Tool |
+| `R` | Fit / Reset Camera View | `K` | Drawing Scale Calibration |
+| `Q` / `E` | Rotate 2D View 90° CCW / CW | `P` | 2D Redline Pen Markup |
+| `H` / `V` | Flip View Horizontal / Vertical | `S` | Tri-Axial Section Clipping |
+| `1` `2` `3` `4` | Top / Front / Right / Isometric | `X` | Explode Assembly |
+| `C` | Toggle Perspective / Orthographic | `A` | 3D Spatial Annotations |
+| `G` | Toggle Engineering Grid | `B` | Viewpoint Bookmarks |
+| `W` | Toggle Wireframe Mode | `F` | Toggle WebGL Telemetry HUD |
+| `T` | Cycle Workspace Themes | `Space` / `Esc` | Play-Pause Anim / Exit Active Tools |
+
+---
+
 ## 🧪 Automated Test Suite
 
-AeroView includes automated unit test suites covering 3D math and CAD algorithms:
+AeroView includes automated unit test suites directly verifying production math, camera framing, and security sanitization modules:
 
 ```bash
 npm test
@@ -123,6 +139,9 @@ Suites include:
 - Suite 8: 3D Planar Polygon Area & Perimeter
 - Suite 9: Scale Factor Calibration
 - Suite 10: 2D Mirror Flip Transformations
+- Suite 11: Perspective Framing & Degenerate Bounds Safety
+- Suite 12: Spherical Camera Up/Dir Interpolation (180° Flip Safety)
+- Suite 13: XSS Escaping, Filename/OBJ Sanitization & Safe Storage Parsing
 
 ---
 

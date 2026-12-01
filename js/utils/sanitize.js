@@ -18,8 +18,12 @@ export function escapeHtml(value) {
 
 export function sanitizeFilename(name, fallback = 'cad_model') {
   if (!name || typeof name !== 'string') return fallback;
-  const base = name.replace(/\.[^/.]+$/, '');
-  const cleaned = base.replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  const leaf = name.split(/[\\/]/).pop() || '';
+  const base = leaf.replace(/\.[^/.]+$/, '');
+  const cleaned = base
+    .replace(/\.\.+/g, '_')
+    .replace(/[^a-zA-Z0-9._-]+/g, '_')
+    .replace(/^[._]+|[._]+$/g, '');
   return cleaned || fallback;
 }
 

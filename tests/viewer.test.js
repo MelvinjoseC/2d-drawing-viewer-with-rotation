@@ -1,7 +1,24 @@
 // tests/viewer.test.js
 /**
- * AeroView CAD Viewer - Core Mathematical & Structural Test Suite
+ * AeroView CAD Viewer - Core Mathematical, Framing & Security Test Suite
+ * Imports directly from production utility modules.
  */
+import {
+  calculateDistance3D,
+  calculateAngle3D,
+  calculateCircleFrom3Points,
+  calculatePolygonAreaAndPerimeter,
+  calculateScaleFactor,
+  computePerspectiveFitDistance,
+  slerpUnitVectors,
+  formatBytes
+} from '../js/utils/cad-math.js';
+import {
+  escapeHtml,
+  sanitizeFilename,
+  sanitizeObjName,
+  safeJsonParse
+} from '../js/utils/sanitize.js';
 
 let passedTests = 0;
 let failedTests = 0;
@@ -26,34 +43,17 @@ console.log('🧪 Running AeroView Test Suite...\n');
 // 1. Vector Math & Distance Calculation
 console.log('[Suite 1: Vector Math & Distance Calculation]');
 {
-  const p1 = { x: 0, y: 0, z: 0 };
-  const p2 = { x: 3, y: 4, z: 0 };
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
-  const dz = p2.z - p1.z;
-  const dist3D = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  const dist3D = calculateDistance3D({ x: 0, y: 0, z: 0 }, { x: 3, y: 4, z: 0 });
   assertApprox(dist3D, 5.0, 0.001, 'Euclidean 3D distance between (0,0,0) and (3,4,0)');
 }
 
 // 2. 3-Point Angle Calculation
 console.log('\n[Suite 2: 3-Point Angular Calculation]');
 {
-  // Right angle: p1=(1,0,0), vertex=(0,0,0), p2=(0,1,0)
-  const p1 = { x: 1, y: 0, z: 0 };
-  const vertex = { x: 0, y: 0, z: 0 };
-  const p2 = { x: 0, y: 1, z: 0 };
-
-  const v1 = { x: p1.x - vertex.x, y: p1.y - vertex.y, z: p1.z - vertex.z };
-  const v2 = { x: p2.x - vertex.x, y: p2.y - vertex.y, z: p2.z - vertex.z };
-
-  const dot = v1.x * v2.x + v1.y * v2.y + v1.z * v2.z;
-  const mag1 = Math.sqrt(v1.x * v1.x + v1.y * v1.y + v1.z * v1.z);
-  const mag2 = Math.sqrt(v2.x * v2.x + v2.y * v2.y + v2.z * v2.z);
-
-  const cosTheta = Math.max(-1, Math.min(1, dot / (mag1 * mag2)));
-  const angleDeg = (Math.acos(cosTheta) * 180) / Math.PI;
-
+  const angleDeg = calculateAngle3D({ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   assertApprox(angleDeg, 90.0, 0.001, 'Perpendicular rays form 90.0° angle');
+  const degenerate = calculateAngle3D({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+  assertApprox(degenerate, 0, 0.001, 'Zero-length ray returns 0 safely');
 }
 
 // 3. 2D Screen Rotation Angle Normalization
@@ -106,7 +106,7 @@ console.log('\n[Suite 5: Assembly Explode Radial Dispersion]');
   const mag = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
   const normDir = { x: dirX / mag, y: dirY / mag, z: dirZ / mag };
 
-  const factor = 1.5; // 150%
+  const factor = 1.5;
   const distance = 10;
   const offset = distance * factor;
 
@@ -122,14 +122,7 @@ console.log('\n[Suite 5: Assembly Explode Radial Dispersion]');
 // 6. Byte Size Formatting
 console.log('\n[Suite 6: File Size Unit Formatter]');
 {
-  function formatBytes(bytes) {
-    if (bytes === 0) return '0 Bytes';
-    const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-  }
-
+  assert(formatBytes(0) === '0 Bytes', '0 bytes -> 0 Bytes');
   assert(formatBytes(1024) === '1 KB', '1024 bytes -> 1 KB');
   assert(formatBytes(1048576 * 2.5) === '2.5 MB', '2.5 MB formatted accurately');
 }
@@ -137,75 +130,27 @@ console.log('\n[Suite 6: File Size Unit Formatter]');
 // 7. 3-Point Circumcircle & Diameter Fitting
 console.log('\n[Suite 7: 3-Point Circle & Arc Fitting]');
 {
-  function calculateCircle3P(p1, p2, p3) {
-    const v1 = { x: p2.x - p1.x, y: p2.y - p1.y, z: p2.z - p1.z };
-    const v2 = { x: p3.x - p1.x, y: p3.y - p1.y, z: p3.z - p1.z };
-    
-    // Cross product v1 x v2
-    const n = {
-      x: v1.y * v2.z - v1.z * v2.y,
-      y: v1.z * v2.x - v1.x * v2.z,
-      z: v1.x * v2.y - v1.y * v2.x
-    };
-    const nSq = n.x * n.x + n.y * n.y + n.z * n.z;
-    if (nSq < 1e-10) return null;
-
-    const v1Sq = v1.x * v1.x + v1.y * v1.y + v1.z * v1.z;
-    const v2Sq = v2.x * v2.x + v2.y * v2.y + v2.z * v2.z;
-
-    // t1 = (v2 x n) * v1Sq
-    const t1 = {
-      x: (v2.y * n.z - v2.z * n.y) * v1Sq,
-      y: (v2.z * n.x - v2.x * n.z) * v1Sq,
-      z: (v2.x * n.y - v2.y * n.x) * v1Sq
-    };
-    // t2 = (n x v1) * v2Sq
-    const t2 = {
-      x: (n.y * v1.z - n.z * v1.y) * v2Sq,
-      y: (n.z * v1.x - n.x * v1.z) * v2Sq,
-      z: (n.x * v1.y - n.y * v1.x) * v2Sq
-    };
-
-    const cx = p1.x + (t1.x + t2.x) / (2 * nSq);
-    const cy = p1.y + (t1.y + t2.y) / (2 * nSq);
-    const cz = p1.z + (t1.z + t2.z) / (2 * nSq);
-
-    const radius = Math.sqrt((cx - p1.x) ** 2 + (cy - p1.y) ** 2 + (cz - p1.z) ** 2);
-    return { center: { x: cx, y: cy, z: cz }, radius, diameter: radius * 2 };
-  }
-
-  const p1 = { x: 5, y: 0, z: 0 };
-  const p2 = { x: 0, y: 5, z: 0 };
-  const p3 = { x: -5, y: 0, z: 0 };
-
-  const res = calculateCircle3P(p1, p2, p3);
+  const res = calculateCircleFrom3Points(
+    { x: 5, y: 0, z: 0 },
+    { x: 0, y: 5, z: 0 },
+    { x: -5, y: 0, z: 0 }
+  );
   assertApprox(res.center.x, 0, 0.001, 'Circumcircle Center X is 0');
   assertApprox(res.center.y, 0, 0.001, 'Circumcircle Center Y is 0');
   assertApprox(res.radius, 5.0, 0.001, 'Circumcircle Radius = 5.0');
   assertApprox(res.diameter, 10.0, 0.001, 'Circumcircle Diameter = 10.0');
+
+  const collinear = calculateCircleFrom3Points(
+    { x: 0, y: 0, z: 0 },
+    { x: 5, y: 0, z: 0 },
+    { x: 10, y: 0, z: 0 }
+  );
+  assert(collinear === null, 'Collinear points return null');
 }
 
 // 8. 3D Planar Polygon Shoelace Area Calculation
 console.log('\n[Suite 8: 3D Planar Polygon Area & Perimeter]');
 {
-  function computePolygonArea(pts) {
-    let nx = 0, ny = 0, nz = 0;
-    let perimeter = 0;
-    const n = pts.length;
-    for (let i = 0; i < n; i++) {
-      const p1 = pts[i];
-      const p2 = pts[(i + 1) % n];
-      nx += p1.y * p2.z - p1.z * p2.y;
-      ny += p1.z * p2.x - p1.x * p2.z;
-      nz += p1.x * p2.y - p1.y * p2.x;
-
-      const d = Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2 + (p2.z - p1.z) ** 2);
-      perimeter += d;
-    }
-    const area = 0.5 * Math.sqrt(nx * nx + ny * ny + nz * nz);
-    return { area, perimeter };
-  }
-
   const rectPts = [
     { x: 0, y: 0, z: 0 },
     { x: 10, y: 0, z: 0 },
@@ -213,7 +158,7 @@ console.log('\n[Suite 8: 3D Planar Polygon Area & Perimeter]');
     { x: 0, y: 5, z: 0 }
   ];
 
-  const polyRes = computePolygonArea(rectPts);
+  const polyRes = calculatePolygonAreaAndPerimeter(rectPts);
   assertApprox(polyRes.area, 50.0, 0.001, '10x5 Rectangle Planar Area = 50.0');
   assertApprox(polyRes.perimeter, 30.0, 0.001, '10x5 Rectangle Perimeter = 30.0');
 }
@@ -221,18 +166,10 @@ console.log('\n[Suite 8: 3D Planar Polygon Area & Perimeter]');
 // 9. Dimensional Scale Calibration Math
 console.log('\n[Suite 9: Scale Factor Calibration]');
 {
-  function computeScaleFactor(p1, p2, targetDistance) {
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const dz = p2.z - p1.z;
-    const currentDist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    return targetDistance / currentDist;
-  }
-
-  const p1 = { x: 0, y: 0, z: 0 };
-  const p2 = { x: 4, y: 0, z: 0 };
-  const factor = computeScaleFactor(p1, p2, 100.0);
+  const factor = calculateScaleFactor({ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }, 100.0);
   assertApprox(factor, 25.0, 0.001, 'Calibration scale factor from 4 -> 100 is 25.0x');
+  assert(calculateScaleFactor({ x: 1, y: 1, z: 1 }, { x: 1, y: 1, z: 1 }, 10) === null, 'Zero-distance calibration span rejected');
+  assert(calculateScaleFactor({ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 0 }, -5) === null, 'Negative target dimension rejected');
 }
 
 // 10. 2D Mirror Flip Matrix Inversions
@@ -246,6 +183,46 @@ console.log('\n[Suite 10: 2D Mirror Flip Transformations]');
   assertApprox(flippedH.y, 8.0, 0.001, 'Horizontal mirror preserves Y axis');
   assertApprox(flippedV.x, 12.5, 0.001, 'Vertical mirror preserves X axis');
   assertApprox(flippedV.y, -8.0, 0.001, 'Vertical mirror inverts Y axis');
+}
+
+// 11. Perspective Camera Fit Framing & Degenerate Bounds
+console.log('\n[Suite 11: Perspective Framing & Bounds Safety]');
+{
+  const dist10 = computePerspectiveFitDistance({ x: 10, y: 10, z: 10 }, 45, 16 / 9, 1.35);
+  assert(Number.isFinite(dist10) && dist10 > 12 && dist10 < 40, `10x10x10 model framed at sensible distance (${dist10.toFixed(2)})`);
+
+  const distZero = computePerspectiveFitDistance({ x: 0, y: 0, z: 0 }, 45, 1.0, 1.35);
+  assert(Number.isFinite(distZero) && distZero > 0, 'Zero-size bounding box yields safe positive distance');
+
+  const distNarrow = computePerspectiveFitDistance({ x: 10, y: 10, z: 10 }, 45, 0.5, 1.35);
+  assert(distNarrow > dist10, 'Narrow aspect ratio increases camera distance to fit horizontally');
+}
+
+// 12. Spherical Unit-Vector Interpolation & 180-deg Flip Safety
+console.log('\n[Suite 12: Spherical Camera Up/Dir Interpolation]');
+{
+  const midFlip = slerpUnitVectors({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, 0.5, { x: 0, y: 0, z: 1 });
+  const mag = Math.hypot(midFlip.x, midFlip.y, midFlip.z);
+  assertApprox(mag, 1.0, 0.001, '180-deg flip midpoint stays unit length (no zero-vector collapse)');
+
+  const endFlip = slerpUnitVectors({ x: 0, y: 1, z: 0 }, { x: 0, y: -1, z: 0 }, 1.0, { x: 0, y: 0, z: 1 });
+  assertApprox(endFlip.y, -1.0, 0.001, '180-deg flip reaches inverted target up vector');
+}
+
+// 13. Security Sanitization & Safe Storage Parsing
+console.log('\n[Suite 13: XSS Escaping & Storage Validation]');
+{
+  const escaped = escapeHtml('<img src=x onerror="alert(1)"> & \'test\'');
+  assert(!escaped.includes('<') && !escaped.includes('>'), 'escapeHtml neutralizes angle brackets');
+  assert(escaped.includes('&amp;') && escaped.includes('&#39;'), 'escapeHtml encodes ampersands and quotes');
+
+  assert(sanitizeFilename('../My Bracket (v2).step') === 'My_Bracket_v2', 'sanitizeFilename strips extension and unsafe chars');
+  assert(sanitizeObjName('Hex Bolt #1 ') === 'Hex_Bolt__1', 'sanitizeObjName removes whitespace for valid OBJ tokens');
+
+  const parsedBad = safeJsonParse('{broken json', ['fallback'], Array.isArray);
+  assert(Array.isArray(parsedBad) && parsedBad[0] === 'fallback', 'safeJsonParse returns fallback on malformed JSON');
+  const parsedWrongType = safeJsonParse('{"not":"array"}', [], Array.isArray);
+  assert(Array.isArray(parsedWrongType) && parsedWrongType.length === 0, 'safeJsonParse enforces validator predicate');
 }
 
 console.log('\n----------------------------------------');
